@@ -8,6 +8,8 @@ instructions disagree; [the Deploy plan](../plans/deploy-plan.md) explains imple
 | `README.md` | Commands and requirements for these scripts |
 | `deploy.mjs` | Substitutes values, renders selected integrations, creates and publishes the Tracker and initial commit |
 | `deploy.selftest.mjs` | Exercises successful deployments, tracked bytes/modes, selected integrations, and refusals in scratch repositories |
+| `advisory-expiry.mjs` | Refuses while an accepted advisory in the Template's `osv-scanner.toml` is 21 days or fewer from its `ignoreUntil` date; the Template's daily job runs it |
+| `advisory-expiry.selftest.mjs` | Exercises that check's window, its pairing of dates with ids, and the files it reads, in scratch repositories |
 
 Run Deploy from this checkout with Node, git, the Template's pinned bd, and a configured git identity:
 

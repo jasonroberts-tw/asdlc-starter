@@ -5,9 +5,14 @@
 # was spec-storming, a Target Deployed on 2026-11-05, whose `gates` check then failed on every pull
 # request. A Target's CI runs the gate only after Deploy, so this repository runs it too.
 #
-# The daily run catches an advisory against a lockfile nobody changed. It also fails once an
-# `ignoreUntil` date in template/osv-scanner.toml passes, which is the reminder to re-judge that
-# advisory before Targets Deployed from the Template fail on the same date.
+# The daily run catches an advisory against a lockfile nobody changed. It also fails from 21 days
+# before an `ignoreUntil` date in template/osv-scanner.toml (scripts/advisory-expiry.mjs), which is
+# the time to judge that advisory again before Targets Deployed from the Template fail on that date.
+#
+# A red scheduled run tells nobody. From 2026-12-02 this job failed on 17 days in a row, and a Target
+# was Deployed from the red Template on the third of them. So the `report` job keeps one issue: it
+# opens the issue when the gate fails on `main`, adds each later failure to it, and closes it once
+# the gate passes. It runs for no pull request, whose own check already shows the failure.
 name: template-deps
 
 on:
@@ -17,6 +22,10 @@ on:
   schedule:
     - cron: '17 6 * * *'
   workflow_dispatch:
+    inputs:
+      days:
+        description: How many days before an accepted advisory's ignoreUntil date the job fails
+        default: '21'
 
 permissions:
   contents: read
@@ -37,3 +46,47 @@ jobs:
           working_directory: template
       - name: no lockfile in the Template holds a package version with a known vulnerability
         run: mise run deps:check
+      - name: the check for an advisory about to expire holds each of its cases
+        if: always()
+        run: mise exec -- node --test ../scripts/advisory-expiry.selftest.mjs
+      - name: no advisory the Template accepts is about to expire
+        if: always()
+        env:
+          DAYS: ${{ inputs.days || '21' }}
+        run: mise exec -- node ../scripts/advisory-expiry.mjs --days "$DAYS"
+
+  report:
+    needs: deps
+    if: always() && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RESULT: ${{ needs.deps.result }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      TITLE: The Template dependency gate fails on main
+    steps:
+      - name: one issue says the gate fails on main, and closes when it passes
+        run: |
+          number=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number,title --jq ".[] | select(.title == \"$TITLE\") | .number" | head -n 1)
+          case "$RESULT" in
+            failure)
+              if [ -n "$number" ]; then
+                gh issue comment "$number" --body "It still fails: $RUN_URL"
+              else
+                gh issue create --title "$TITLE" --body "The \`template-deps\` job failed: $RUN_URL
+
+          Its log names each package the dependency gate refuses, or each accepted advisory that is about to expire.
+
+          While this stands, a Deploy of the Template is refused or gives its Target project a trunk that fails the same gate, and a Target project Deployed earlier may fail it too. Repair \`template/package-lock.json\` or \`template/osv-scanner.toml\`. This issue closes itself once the job passes on \`main\`."
+              fi
+              ;;
+            success)
+              if [ -n "$number" ]; then
+                gh issue close "$number" --comment "The job passes again: $RUN_URL"
+              fi
+              ;;
+          esac
