@@ -107,6 +107,19 @@ function verifyCheck(root) {
 }
 
 /**
+ * Who reviews a pull request (`reviewMode`, `policy/delivery.json`): `approval`, `solo`, or
+ * whatever else is written there. A project Deployed before the key existed has none and reads as
+ * `approval`, which is what `trunkRules` asked of every project until then.
+ */
+function reviewMode(root) {
+  try {
+    return JSON.parse(readFileSync(join(root, 'policy/delivery.json'), 'utf8')).reviewMode ?? 'approval'
+  } catch {
+    return 'approval'
+  }
+}
+
+/**
  * Whether GitHub holds a pull request into the trunk until verify's check passes and one approving
  * review stands. `scripts/hooks/guard-git.mjs` and the open-pr skill count on that rule, and nothing
  * here makes it: Deploy never calls GitHub, and on 2026-10-16 the Template's own repository answered
@@ -120,10 +133,20 @@ function verifyCheck(root) {
  * https://docs.github.com/en/rest/branches/branch-protection, "Get branch protection";
  * https://docs.github.com/en/rest/authentication/permissions-required-for-fine-grained-personal-access-tokens;
  * each read 2026-10-16).
+ *
+ * Where `reviewMode` is `solo` no approval is possible, so it asks for the check alone: by
+ * 2026-12-18 nine pull requests in two projects had merged with no review, while this probe and the
+ * open-pr skill both said a person's approval was required. A private repository on a plan with
+ * neither rulesets nor branch protection answers both reads with 403 "Upgrade to GitHub Pro or make
+ * this repository public". That is said in plain words, because the quoted error reads as a
+ * passing fault, and nothing on GitHub holds a merge there.
  */
 function trunkRules(root) {
   const check = verifyCheck(root)
-  const result = (status, detail, fix) => [status, 'github', `\`${TRUNK}\` requires verify's check and an approving review`, detail, fix]
+  const mode = reviewMode(root)
+  const solo = mode === 'solo'
+  const result = (status, detail, fix) => [status, 'github', solo ? `\`${TRUNK}\` requires verify's check (\`reviewMode\` is \`solo\`, so the operator's merge is the review)` : `\`${TRUNK}\` requires verify's check and an approving review`, detail, fix]
+  if (mode !== 'approval' && !solo) return result('fail', `\`reviewMode\` in policy/delivery.json is ${JSON.stringify(mode)}`, 'set it to `approval`, where a person other than a pull request\'s author approves it, or to `solo`, where the operator\'s own merge is the review')
   const origin = sh('git', ['-C', root, 'remote', 'get-url', 'origin'])
   const repo = origin.ok && /^(?:https:\/\/(?:[^@/]+@)?|ssh:\/\/git@|git@)github\.com[:/]([^/]+\/[^/]+?)(?:\.git)?\/?$/.exec(origin.out)?.[1]
   if (!repo) return result('skip', `origin is not on GitHub: ${origin.ok ? origin.out : 'there is no origin'}`)
@@ -141,10 +164,13 @@ function trunkRules(root) {
   const classic = body(protection) ?? {}
   const contexts = [...active.filter((r) => r.type === 'required_status_checks').flatMap((r) => r.parameters.required_status_checks.map((c) => c.context)), ...(classic.required_status_checks?.contexts ?? [])]
   const approvals = [...active.filter((r) => r.type === 'pull_request').map((r) => r.parameters.required_approving_review_count), classic.required_pull_request_reviews?.required_approving_review_count]
-  const missing = [!contexts.includes(check) && `the \`${check}\` check`, !approvals.some((n) => n >= 1) && 'an approving review'].filter(Boolean)
+  const missing = [!contexts.includes(check) && `the \`${check}\` check`, !solo && !approvals.some((n) => n >= 1) && 'an approving review'].filter(Boolean)
   if (!missing.length) return result('ok')
+  if ([rules, protection].some((r) => /Upgrade to GitHub \w+ or make this repository public/.test(r.out))) {
+    return result('warn', `this repository's GitHub plan has neither rulesets nor branch protection for a private repository, so nothing on GitHub holds a pull request for ${missing.join(' or ')}`, 'make the repository public or move it to a plan with rulesets, then add the ruleset; until then only the person who merges stands between a pull request and the trunk')
+  }
   const unread = [[rules, 'its rulesets'], [protection, 'its branch protection']].filter(([r]) => !r.ok && !r.out.includes('Branch not protected'))
-  return result(unread.length ? 'warn' : 'fail', `no rule requires ${missing.join(' or ')}${unread.map(([r, what]) => `, and ${what} could not be read: ${/gh: .*\(HTTP \d{3}\)/.exec(r.out)?.[0] ?? r.out}`).join('')}`, `an Active branch ruleset on \`${TRUNK}\` (the repository's Settings, Rulesets) requiring a pull request with 1 approval and the \`${check}\` status check`)
+  return result(unread.length ? 'warn' : 'fail', `no rule requires ${missing.join(' or ')}${unread.map(([r, what]) => `, and ${what} could not be read: ${/gh: .*\(HTTP \d{3}\)/.exec(r.out)?.[0] ?? r.out}`).join('')}`, `an Active branch ruleset on \`${TRUNK}\` (the repository's Settings, Rulesets) requiring ${solo ? '' : 'a pull request with 1 approval and '}the \`${check}\` status check`)
 }
 
 export function probes(root = ROOT, { container = false } = {}) {
@@ -255,6 +281,11 @@ async function selftest() {
     return (...args) => spawnSync(process.execPath, [join(root, 'scripts/doctor.mjs'), ...args], { cwd: root, env, encoding: 'utf8' })
   }
   const lines = (r) => r.stdout.split('\n').filter((l) => /^\[doctor\] (warn|fail|skip)/.test(l))
+  /** Give the scratch checkout a `policy/delivery.json` whose `reviewMode` is `value`. */
+  const mode = (root, value) => {
+    mkdirSync(join(root, 'policy'), { recursive: true })
+    writeFileSync(join(root, 'policy/delivery.json'), JSON.stringify({ reviewMode: value }))
+  }
 
   test('control: a set-up machine gets every probe ok and exits 0, on the host and in the container', () => {
     const doctor = fixture()
@@ -264,6 +295,16 @@ async function selftest() {
       assert.deepEqual(lines(r), [])
       assert.match(r.stdout, /\[doctor\] \d+ ok, 0 warn, 0 fail/)
     }
+  })
+  test('control: in `solo`, a ruleset that requires the check and no review gets every probe ok', () => {
+    const r = fixture(({ root, env }) => { mode(root, 'solo'); env.STUB_GH_RULES = JSON.stringify([CHECK]) })()
+    assert.equal(r.status, 0, r.stdout + r.stderr)
+    assert.deepEqual(lines(r), [])
+    assert.match(r.stdout, /ok +github: `main` requires verify's check \(`reviewMode` is `solo`, so the operator's merge is the review\)/)
+    // The same ruleset in `approval` fails, so the pass above is the mode's and not the ruleset's.
+    const approval = fixture(({ root, env }) => { mode(root, 'approval'); env.STUB_GH_RULES = JSON.stringify([CHECK]) })()
+    assert.equal(approval.status, 1)
+    assert.match(approval.stdout, /fail github: .* -- no rule requires an approving review; fix:/)
   })
   for (const [name, breakIt, reason, status = 1, args = []] of [
     ['a git older than the floor', ({ env }) => { env.STUB_GIT_VERSION = '2.19.9' }, /fail toolchain: git is 2\.20\.0 or later -- git is 2\.19\.9/],
@@ -287,6 +328,10 @@ async function selftest() {
       env.STUB_GH_PROTECTION = JSON.stringify({ required_status_checks: { contexts: ['gates'] }, required_pull_request_reviews: { required_approving_review_count: 0 } })
     }, /fail github: .* -- no rule requires an approving review; fix:/],
     ['no rule, and branch protection it cannot read', ({ env }) => { env.STUB_GH_RULES = '[]'; env.STUB_GH_PROTECTION = 'gh: Resource not accessible by integration (HTTP 403)' }, /warn github: .* -- no rule requires the `gates` check or an approving review, and its branch protection could not be read: gh: Resource not accessible by integration \(HTTP 403\); fix:/, 0],
+    ['a plan with no rulesets', ({ env }) => { env.STUB_GH_RULES = env.STUB_GH_PROTECTION = 'gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)' }, /warn github: .* -- this repository's GitHub plan has neither rulesets nor branch protection for a private repository, so nothing on GitHub holds a pull request for the `gates` check or an approving review; fix: make the repository public/, 0],
+    ['solo, and a ruleset that requires no `gates` check', ({ root, env }) => { mode(root, 'solo'); env.STUB_GH_RULES = JSON.stringify([REVIEW]) }, /fail github: `main` requires verify's check \(`reviewMode` is `solo`, so the operator's merge is the review\) -- no rule requires the `gates` check; fix: an Active branch ruleset on `main` \(the repository's Settings, Rulesets\) requiring the `gates` status check$/],
+    ['a review mode that is neither word', ({ root }) => mode(root, 'team'), /fail github: .* -- `reviewMode` in policy\/delivery\.json is "team"; fix: set it to `approval`/],
+    ['a review mode Deploy never filled', ({ root }) => mode(root, '<REPLACE_ME:reviewMode>'), /fail github: .* -- `reviewMode` in policy\/delivery\.json is "<REPLACE_ME:reviewMode>"/],
     ['an origin not on GitHub', ({ git }) => git('remote', 'set-url', 'origin', '/srv/origin.git'), /skip github: .* -- origin is not on GitHub: \/srv\/origin\.git$/, 0],
     ['a verify.yml with no job', ({ root }) => writeFileSync(join(root, '.github/workflows/verify.yml'), 'name: verify\n'), /skip github: .* -- \.github\/workflows\/verify\.yml names no job$/, 0],
     // A CI runner has its own gh in /usr/bin, so this PATH leaves the system directories out.

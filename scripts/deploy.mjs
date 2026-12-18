@@ -35,6 +35,7 @@ const source = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const usage = 'usage: deploy.mjs --values file [--integrations claude,codex] [--skip-deps-check] <target-dir>'
 const APP_VALUES = ['githubAppId', 'githubAppInstallationId', 'githubAppBotLogin', 'githubAppBotUserId']
 const RECORD = '.harness/deploy.json'
+const REVIEW_MODES = ['approval', 'solo']
 function command(program, args, cwd) {
   const result = spawnSync(program, args, { cwd, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 })
   if (result.error || result.status !== 0) {
@@ -130,6 +131,8 @@ function fill(files, input, origin) {
   if (missingApp.length === APP_VALUES.length) for (const name of missingApp) values[name] = ''
   else if (missingApp.length) throw new Error('Give every GitHub App value or none; missing: ' + missingApp.join(', '))
   for (const name of names) if (values[name] === undefined) throw new Error('Missing required value: ' + name)
+  // The open-pr skill and the doctor branch on this word, so a third spelling would leave both with no branch to take.
+  if (names.has('reviewMode') && !REVIEW_MODES.includes(values.reviewMode)) throw new Error('reviewMode must be one of: ' + REVIEW_MODES.join(', '))
   const filled = files.map((file) => {
     if (!file.bytes.includes(Buffer.from('<REPLACE_ME'))) return file
     const text = file.bytes.toString('utf8').replace(pattern, (_, name) => values[name])
