@@ -53,7 +53,7 @@ With several issues, use the `fan-out-work` sub-agent
 
 Claim the issue in the tracker (`bd update <id> --claim`); with several, claim every one step 2
 kept, in one bracket, before the first worktree. Make the worktree: {{CLI_WORKTREE_CREATE}}. Its
-first command is `node scripts/setup-worktree.mjs`, which names its branch, sets its commit
+first command is `node scripts/setup-worktree.mjs`, run alone, which names its branch, sets its commit
 identity, installs and writes the briefing. Read `.worktree/CONTEXT.md` there. Tracker writes that carry a
 body, such as step 1's re-scoping, are made from here. Work agreed in conversation has no issue to
 claim yet, so the order turns round: make the worktree, search for an issue that already carries the
@@ -98,6 +98,8 @@ Work found on the way that lies outside the issue's scope is filed as its own is
 in, because a grown issue no longer matches what was planned and reviewed. File it before the pull
 request opens, so the pull request's body names the new id. File it with `foundIssueCommand` in
 `policy/vocabulary.json`. When it blocks this issue, record that dependency and stop.
+A harness task filed this way that this session must also work goes to a sub-agent, by its id,
+through § 5, and this session takes it from § 6: its reading then stays out of this context.
 
 Stop, write the current state into a note on the issue, and report to the operator when:
 

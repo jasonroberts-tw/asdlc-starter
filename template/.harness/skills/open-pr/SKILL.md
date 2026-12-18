@@ -101,6 +101,9 @@ it has closed unmerged:
 
     until s=$(gh pr view <number> --json state --jq .state) && [ "$s" != OPEN ]; do sleep 60; done; [ "$s" = MERGED ]
 
-Once it has merged, leave and remove the worktree: {{CLI_WORKTREE_REMOVE}}.
+Once it has merged, leave and remove the worktree: {{CLI_WORKTREE_REMOVE}}. Then tidy the primary
+checkout, where the next session reads its skills: run `git fetch --prune origin`; delete the local
+branch when its tip is the pull request's `headRefOid`; and, where the branch there is `main` and
+`git status --porcelain` prints nothing, run `git merge --ff-only origin/main`.
 
 Hand the caller the pull request's number and URL, whether it merged, and the words of any review.

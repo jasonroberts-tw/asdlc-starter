@@ -9,7 +9,11 @@ Read AGENTS.md first. Everything below is subordinate to it.
 
 Entry: the feature's spec under `specDirectory` (`policy/delivery.json`) says `Intent confirmed`.
 Without that, run the `refine` skill. This phase writes no implementation code. Work in a worktree:
-{{CLI_WORKTREE_CREATE}}, and run `node scripts/setup-worktree.mjs` there first.
+{{CLI_WORKTREE_CREATE}}, and run `node scripts/setup-worktree.mjs` alone there first.
+
+An epic's features that share decisions MAY be designed in one pass: one spec per feature, each
+shared decision recorded once (step 1) and cited by every spec it binds, and one Gate 2 for them
+all.
 
 `example.md` beside this file shows a decision record and an NFR selection for one project. It is
 illustrative: never infer a project's type, stack or runtime from it.

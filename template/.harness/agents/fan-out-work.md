@@ -47,7 +47,7 @@ One bracket, so no second session picks up an issue between two of your claims.
 
 {{CLI_LANE_LAUNCH}} Brief each lane with: its issues, its anchors, the skill it follows
 (`work`), where it stops in it, that it makes no worktree at § 3 and its first command is
-`node scripts/setup-worktree.mjs <issue id>-<slug>`, which you name for its first issue, that its
+`node scripts/setup-worktree.mjs <issue id>-<slug>`, run alone, which you name for its first issue, that its
 anchors narrow nothing § 4 asks, and these two rules, stated in every brief word for word:
 
 1. **Never end a turn while a command runs.** A turn end kills the lane's background run or leaves
