@@ -11,12 +11,21 @@
  * job turned red. `--skip-deps-check` Deploys without the check, for a machine with no network or
  * an advisory nobody can clear yet. `DEPLOY_DEPS_CHECK` names another script to run in its place,
  * which is how the selftest runs offline.
+ * It also writes `.harness/deploy.json`, the Deploy record: the Template's repository and commit,
+ * whether `template/` held uncommitted changes, the substituted values, and a SHA-256 of each file
+ * it copied, as written. Deploy is one-time, so without the record nothing in a Target says which
+ * Template it came from, and a later update cannot tell a file the Target changed from one it never
+ * touched. A digest is written `sha256:<hex>`: as a bare hex string beside a path that holds "token",
+ * "secret" or "credential", the Target's secrets gate read three of them as API keys, and the
+ * Template test's Gates step failed on its first run with the record. The repository is origin's URL with any credential and `.git` removed, or null when
+ * origin is not a URL, so that a local path or a token never reaches the Target's history.
  * KIND: one-time project deployment.
  * INVARIANTS: preflight before copying; never replace existing work; preserve tracked bytes/modes.
  * RE-ENTRY: refuses an initialized project; failures after copying leave evidence for inspection.
  * STALE WHEN: the Template contract, tracked source, adapters or pinned bd change.
  */
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -25,6 +34,7 @@ import { selectIntegrations } from '../template/tools/integrations/adapters.mjs'
 const source = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const usage = 'usage: deploy.mjs --values file [--integrations claude,codex] [--skip-deps-check] <target-dir>'
 const APP_VALUES = ['githubAppId', 'githubAppInstallationId', 'githubAppBotLogin', 'githubAppBotUserId']
+const RECORD = '.harness/deploy.json'
 function command(program, args, cwd) {
   const result = spawnSync(program, args, { cwd, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 })
   if (result.error || result.status !== 0) {
@@ -120,12 +130,43 @@ function fill(files, input, origin) {
   if (missingApp.length === APP_VALUES.length) for (const name of missingApp) values[name] = ''
   else if (missingApp.length) throw new Error('Give every GitHub App value or none; missing: ' + missingApp.join(', '))
   for (const name of names) if (values[name] === undefined) throw new Error('Missing required value: ' + name)
-  return files.map((file) => {
+  const filled = files.map((file) => {
     if (!file.bytes.includes(Buffer.from('<REPLACE_ME'))) return file
     const text = file.bytes.toString('utf8').replace(pattern, (_, name) => values[name])
     if (text.includes('<REPLACE_ME')) throw new Error('Unresolved placeholder in ' + file.file)
     return { ...file, bytes: Buffer.from(text) }
   })
+  return { files: filled, values }
+}
+/** Origin's URL as a public address: `https://host/path`, with no user, token or `.git`; null for anything else. */
+function repositoryOf(url) {
+  const scp = /^[^@/\s]+@([^:/\s]+):([^\s]+)$/.exec(url)
+  let host, path
+  if (scp) [, host, path] = scp
+  else {
+    let parsed
+    try { parsed = new URL(url) } catch { return null }
+    if (!['https:', 'http:', 'ssh:', 'git:'].includes(parsed.protocol) || !parsed.hostname) return null
+    host = parsed.hostname
+    path = parsed.pathname
+  }
+  path = path.replace(/^\/+/, '').replace(/\/+$/, '').replace(/\.git$/, '')
+  return path ? 'https://' + host + '/' + path : null
+}
+function deployRecord(files, values) {
+  if (files.some(({ file }) => file === RECORD)) throw new Error('Template tracks the Deploy record: ' + RECORD)
+  const origin = spawnSync('git', ['-C', source, 'remote', 'get-url', 'origin'], { encoding: 'utf8' })
+  const record = {
+    version: 1,
+    template: {
+      repository: origin.status === 0 ? repositoryOf(origin.stdout.trim()) : null,
+      commit: git(source, 'rev-parse', 'HEAD'),
+      dirty: git(source, 'status', '--porcelain', '--', 'template/') !== '',
+    },
+    values: Object.fromEntries(Object.keys(values).sort().map((name) => [name, values[name]])),
+    files: Object.fromEntries(files.map(({ file, bytes }) => [file, 'sha256:' + createHash('sha256').update(bytes).digest('hex')]).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))),
+  }
+  return { file: RECORD, mode: 0o644, bytes: Buffer.from(JSON.stringify(record, null, 2) + '\n') }
 }
 function writeFiles(target, files) {
   for (const { file, bytes, mode } of files) {
@@ -149,7 +190,8 @@ try {
   const { valuesFile, target, integrations, skipDepsCheck } = argumentsOf(process.argv.slice(2))
   const origin = preflightTarget(target)
   const input = JSON.parse(readFileSync(valuesFile, 'utf8'))
-  const files = fill(templateFiles(), input, origin)
+  const filled = fill(templateFiles(), input, origin)
+  const files = [...filled.files, deployRecord(filled.files, filled.values)]
   if (!skipDepsCheck) checkTemplateDependencies()
   writeFiles(target, files)
   const { writeIntegrations } = await import(pathToFileURL(join(target, 'tools/integrations/write.mjs')))

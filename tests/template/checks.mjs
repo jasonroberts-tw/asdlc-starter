@@ -62,6 +62,7 @@ export async function checkStructure(source, valuesFile, origin, alice, fixtures
     const values = { trackerRemote: git(alice, ['remote', 'get-url', 'origin']).trim(), ...JSON.parse(readFileSync(valuesFile)) }
     const entries = git(source, ['ls-files', '--stage', '-z', '--', 'template/']).split('\0').filter(Boolean)
     if (!entries.length) throw new Error('no tracked Template files')
+    const digests = []
     for (const entry of entries) {
       const [, mode, sourceFile, path] = /^(\d+) [a-f0-9]+ 0\t(template\/(.+))$/.exec(entry)
       const file = join(expected, path)
@@ -74,7 +75,20 @@ export async function checkStructure(source, valuesFile, origin, alice, fixtures
       mkdirSync(dirname(file), { recursive: true })
       writeFileSync(file, bytes)
       chmodSync(file, mode === '100755' ? 0o755 : 0o644)
+      digests.push([path, 'sha256:' + createHash('sha256').update(bytes).digest('hex')])
     }
+    // The Deploy record. The repository comes from the checkout's origin, which this test does not
+    // choose, so only its shape is checked: null, or an https address that carries no credential.
+    // Every other key is derived here from the source revision, the values and the bytes above.
+    const actualRecord = JSON.parse(git(origin, ['show', 'main:.harness/deploy.json']))
+    const repository = actualRecord.template?.repository
+    if (repository !== null && !/^https:\/\/[^\s@]+$/.test(repository)) throw new Error('Deploy record names no public repository address: ' + repository)
+    writeFileSync(join(expected, '.harness/deploy.json'), JSON.stringify({
+      version: 1,
+      template: { repository, commit: git(source, ['rev-parse', 'HEAD']).trim(), dirty: git(source, ['status', '--porcelain', '--', 'template/']).trim() !== '' },
+      values: Object.fromEntries(Object.keys(values).sort().map((name) => [name, String(values[name])])),
+      files: Object.fromEntries(digests.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))),
+    }, null, 2) + '\n')
     const { writeIntegrations } = await import(pathToFileURL(join(expected, 'tools/integrations/write.mjs')))
     writeIntegrations({ root: expected, target: expected, integrations: ['claude'] })
     const actualMetadata = JSON.parse(git(origin, ['show', 'main:.beads/metadata.json']))
