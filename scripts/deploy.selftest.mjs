@@ -115,6 +115,7 @@ test('Deploy without a GitHub App leaves the App keys empty', (t) => {
   assert.equal(result.status, 0, result.stdout + result.stderr)
   const policy = JSON.parse(readFileSync(join(f.target, 'policy/tool-settings.json')))
   assert.equal(policy.githubAppId, '')
+  assert.equal(JSON.parse(readFileSync(join(f.target, 'policy/delivery.json'))).reviewMode, values.reviewMode)
   assert.equal(policy.githubRepository, values.githubRepository)
 })
 
@@ -158,6 +159,8 @@ for (const [name, change, reason, extra] of [
   ['unknown value', (f) => writeFileSync(f.input, JSON.stringify({ ...values, unknown: 'x' })), /unknown value: unknown/i],
   ['some GitHub App values', (f) => { const v = { ...values }; delete v.githubAppId; writeFileSync(f.input, JSON.stringify(v)) }, /every GitHub App value or none; missing: githubAppId/i],
   ['empty value', (f) => writeFileSync(f.input, JSON.stringify({ ...values, projectName: '' })), /empty value: projectName/i],
+  ['no review mode', (f) => { const v = { ...values }; delete v.reviewMode; writeFileSync(f.input, JSON.stringify(v)) }, /missing required value: reviewMode/i],
+  ['a review mode that is neither word', (f) => writeFileSync(f.input, JSON.stringify({ ...values, reviewMode: 'team' })), /reviewMode must be one of: approval, solo/],
   ['existing file', (f) => writeFileSync(join(f.target, 'keep.txt'), 'keep me'), /target is not empty/i],
   ['symlink destination', (f) => symlinkSync(f.directory, join(f.target, 'policy')), /target is not empty/i],
   ['unknown integration', () => {}, /unknown CLI integration: unknown/i, ['--integrations', 'unknown']],

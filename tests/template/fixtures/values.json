@@ -5,5 +5,6 @@
   "githubAppId": "1",
   "githubAppInstallationId": "2",
   "githubAppBotLogin": "template-test[bot]",
-  "githubAppBotUserId": "3"
+  "githubAppBotUserId": "3",
+  "reviewMode": "approval"
 }

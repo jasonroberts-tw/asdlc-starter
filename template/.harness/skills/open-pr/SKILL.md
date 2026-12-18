@@ -1,6 +1,6 @@
 ---
 name: open-pr
-description: Open a pull request from an agent branch and see it through to its merge - test the merge against the open pull requests, watch its checks with one watcher, fix a failing check up to a bound, wait for a person's approval and the merge, and remove the worktree and branch after it. Use whenever a session opens a pull request
+description: Open a pull request from an agent branch and see it through to its merge - test the merge against the open pull requests, watch its checks with one watcher, fix a failing check up to a bound, wait for a person's review and the merge, and remove the worktree and branch after it. Use whenever a session opens a pull request
 ---
 
 # Open a pull request
@@ -79,9 +79,14 @@ The watcher ends once all checks have finished. For a failing check, find its ca
 caller each failing check and each fix, and leave the pull request open, because a loop with no
 bound spends without converging.
 
-Once every check passes, the pull request waits for the approving review `main`'s ruleset requires,
-from a person. Never approve it from a session, and never merge it before that review, since either
-would merge code no person read.
+Once every check passes, `reviewMode` (`policy/delivery.json`) says who reviews it:
+
+- **`approval`**: a person other than its author approves it. Never approve it from a session,
+  and never merge it before that review.
+- **`solo`**: no such person exists, so the operator's merge is the review: tell them it is ready.
+  Never merge it from a session, `--auto` included.
+
+Either slip would merge code no person read.
 
 ## 7. Wait for the merge, then clean up
 

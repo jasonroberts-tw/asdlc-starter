@@ -643,9 +643,9 @@ const PR_BASE =
   `The base is typed, never inferred: with no \`--base\`, gh takes the repository's GitHub default ` +
   `branch, a setting outside this repository that need not be the trunk.`
 const PR_MERGE =
-  `a merge now is the orchestrator's call, not a task agent's. From a worktree, ask GitHub to merge ` +
-  `once \`verify\` has passed and a person has approved: ` +
-  `\`gh pr merge <number> --auto --rebase\`.`
+  `a merge now is the orchestrator's call, not a task agent's. Where \`reviewMode\` ` +
+  `(\`policy/delivery.json\`) is \`approval\`, ask GitHub to merge once \`verify\` has passed and a ` +
+  `person has approved: \`gh pr merge <number> --auto --rebase\`. Where it is \`solo\`, the operator merges.`
 const PR_ADMIN =
   `\`--admin\` merges past the checks the trunk's ruleset requires, with the maintainer's bypass: ` +
   `that is a person's merge, never an agent's. Enable auto-merge with \`--auto\`, which waits for ` +

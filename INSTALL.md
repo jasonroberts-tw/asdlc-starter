@@ -144,6 +144,17 @@ Ask for **`PROJECT_NAME`**. Default: `REPO`, lowercased. It becomes the npm pack
 Tracker's issue prefix, so use lowercase letters, digits and hyphens only. Then write `values.json`
 in the shape of [values-template.json](values-template.json). Git ignores `values.json`.
 
+Ask who will review a pull request before it merges, and set **`REVIEW_MODE`** from the answer:
+
+- `approval` when a person other than a pull request's author can approve it. That is a second
+  person, or the operator where the agents' App opens the pull requests, which it does from the
+  dev container.
+- `solo` when the operator works alone and opens the pull requests under their own account.
+  GitHub lets nobody approve their own pull request, so the operator's merge is then the review.
+
+The mode is recorded in the Target's `policy/delivery.json`, and a person changes it there when
+the project gains or loses a second reviewer.
+
 ```sh
 cat > values.json <<EOF
 {
@@ -153,7 +164,8 @@ cat > values.json <<EOF
   "githubAppId": "$APP_ID",
   "githubAppInstallationId": "$INSTALLATION_ID",
   "githubAppBotLogin": "$BOT_LOGIN",
-  "githubAppBotUserId": "$BOT_USER_ID"
+  "githubAppBotUserId": "$BOT_USER_ID",
+  "reviewMode": "$REVIEW_MODE"
 }
 EOF
 ```
@@ -193,7 +205,7 @@ has the rest of Deploy's contract.
 ## 8. Protect `main`
 
 The Target's guards and its `open-pr` skill assume that GitHub merges a pull request into `main`
-only after verify's check passes and one approving review stands. Deploy does not set this up,
+only after verify's check passes and, in `approval` mode, one approving review stands. Deploy does not set this up,
 because creating a ruleset needs a token with administration rights. The person sets it up in the
 browser after Deploy, because Deploy pushes its commit straight to `main`.
 
@@ -203,7 +215,8 @@ and automation", and choose **New ruleset**, then **New branch ruleset**. Ask th
 1. Set the enforcement status to **Active**. A new ruleset starts as **Disabled**, and GitHub
    does not enforce a disabled ruleset.
 2. Under **Target branches**, choose **Add a target** and include the pattern `main`.
-3. Select **Require a pull request before merging**, and require 1 approval.
+3. Select **Require a pull request before merging**. In `approval` mode, require 1 approval. In
+   `solo` mode, require none, because nobody can approve the operator's own pull request.
 4. Select the rule that requires status checks to pass, and add the check `gates`. GitHub names a
    workflow's check after its job, and `gates` is the one job in the Target's
    `.github/workflows/verify.yml`.
@@ -222,6 +235,10 @@ because then nothing stops a merge that no person reviewed. It prints `[doctor] 
 GitHub refuses one of the reads, because the rule may stand in the part it could not read. Either line names the
 missing rule. It prints `[doctor] skip github:` with the reason when it cannot ask GitHub: the
 origin is not on GitHub, `gh` is missing or not logged in, or the network is down.
+
+In `solo` mode the doctor asks for the check alone. A private repository on a GitHub plan with no
+rulesets cannot hold either rule. The doctor then prints `[doctor] warn github:` and says so in
+plain words, and step 8 has to wait until the repository is public or its plan has rulesets.
 
 ## 9. Hand over
 

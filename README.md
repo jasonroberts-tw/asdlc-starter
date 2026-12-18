@@ -76,7 +76,7 @@ claims anything, and the written list locks the sweep. An issue found during the
 queue, and a second sweep starts only when the operator asks, because a sweep that takes on what it
 finds has no end. Before it pushes, the `open-pr` skill
 test-merges the branch against each open pull request that touches the same files. It then watches
-the checks, fixes a failing one a bounded number of times, waits for a person's approval and the merge,
+the checks, fixes a failing one a bounded number of times, waits for a person's review and the merge,
 and removes the worktree after the merge.
 
 ### Guards that hold when a prompt is forgotten
