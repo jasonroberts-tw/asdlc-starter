@@ -69,6 +69,9 @@ Read `nfrs.md` beside this file first. Then the spec records:
   - when it runs: on every CI run, or on a schedule or manual trigger when it costs too much to run
     every time.
 
+An NFR choice that holds for the whole product is recorded once, in a decision record (step 1).
+Each spec cites it, and records only where it differs.
+
 The spec names the reference machine that performance targets are measured on.
 
 ## 6. Test plan

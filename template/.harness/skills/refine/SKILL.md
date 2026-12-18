@@ -65,7 +65,8 @@ product decision the operator never made. Gate 1 waits until every question has 
 Make a worktree: {{CLI_WORKTREE_CREATE}}, and run `node scripts/setup-worktree.mjs` alone there first.
 File the feature as a
 `feature` (`issueTypes` in `policy/vocabulary.json`), under its epic with `--parent` when it has
-one; an epic is filed first, as an `epic`. Write `<specDirectory>/<feature id>.md` with a
+one; an epic is filed first, as an `epic`. Each body carries the headings its type's row lists
+(`sections`). Write `<specDirectory>/<feature id>.md` with a
 `**Status:**` line and four sections, which Design extends: `## Use case` (with the non-goals),
 `## Acceptance criteria`, `## Dependencies` and `## Answers`, which holds each question of step 7
 with the operator's answer. Link it with `bd update <feature id> --spec-id <path>`.
