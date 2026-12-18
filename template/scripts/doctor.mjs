@@ -23,10 +23,11 @@
  */
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, delimiter, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { keyDirectory } from './gh-as-app.mjs'
 import { TRUNK } from './hooks/_shared.mjs'
 
 const SELF = fileURLToPath(import.meta.url)
@@ -173,6 +174,25 @@ function trunkRules(root) {
   return result(unread.length ? 'warn' : 'fail', `no rule requires ${missing.join(' or ')}${unread.map(([r, what]) => `, and ${what} could not be read: ${/gh: .*\(HTTP \d{3}\)/.exec(r.out)?.[0] ?? r.out}`).join('')}`, `an Active branch ruleset on \`${TRUNK}\` (the repository's Settings, Rulesets) requiring ${solo ? '' : 'a pull request with 1 approval and '}the \`${check}\` status check`)
 }
 
+/**
+ * Whether this machine holds the App's private key, which `scripts/gh-as-app.mjs` signs with to open
+ * a pull request as the App from the host. It asks only where that pull request matters: the
+ * project has an App, and `reviewMode` is `approval`, so somebody is to approve what a session
+ * opens. With no key here the session's only pull request is the operator's own, which the operator
+ * cannot approve. It warns and never fails, because the dev container can still open one.
+ */
+function appKey(root) {
+  let policy
+  try { policy = JSON.parse(readFileSync(join(root, 'policy/tool-settings.json'), 'utf8')) } catch { return [] }
+  if (!/^\d+$/.test(String(policy.githubAppId ?? '')) || reviewMode(root) !== 'approval') return []
+  const dir = keyDirectory(root)
+  let keys = []
+  try { keys = readdirSync(dir).filter((file) => file.endsWith('.pem')) } catch {}
+  const probe = 'this machine holds the GitHub App\'s key, so a session here can open a pull request as the App'
+  if (keys.length === 1) return [['ok', 'github', probe]]
+  return [['warn', 'github', probe, `${dir} holds ${keys.length} .pem file(s), where it must hold the App's one private key`, 'put the key there, as `.devcontainer/README.md` says, or open pull requests from the dev container; one opened here with plain `gh` is the operator\'s own, which the operator cannot approve']]
+}
+
 export function probes(root = ROOT, { container = false } = {}) {
   const results = personProbes(root, { container })
   const say = (status, area, probe, detail, fix) => results.push([status, area, probe, detail, fix])
@@ -206,6 +226,7 @@ export function probes(root = ROOT, { container = false } = {}) {
   else say('ok', 'claude code', 'plugins and installed skills match policy/skill-sources.json')
 
   results.push(trunkRules(root))
+  if (!container) results.push(...appKey(root))
 
   if (container) {
     if (!sh(process.execPath, [join(root, 'scripts/github-app-token.mjs'), 'token']).ok) {
@@ -251,6 +272,7 @@ async function selftest() {
     mkdirSync(bin)
     cpSync(SELF, join(root, 'scripts/doctor.mjs'))
     cpSync(join(dirname(SELF), 'hooks/_shared.mjs'), join(root, 'scripts/hooks/_shared.mjs'))
+    cpSync(join(dirname(SELF), 'gh-as-app.mjs'), join(root, 'scripts/gh-as-app.mjs'))
     writeFileSync(join(root, '.github/workflows/verify.yml'), 'name: verify\njobs:\n  gates:\n    runs-on: ubuntu-latest\n')
     writeFileSync(join(root, 'scripts/git-hooks.mjs'), 'const MIN_GIT = [2, 20, 0]\n')
     writeFileSync(join(root, 'scripts/skill-sources.mjs'), "if (process.env.STUB_SYNC) console.log(process.env.STUB_SYNC)\n")
@@ -306,7 +328,29 @@ async function selftest() {
     assert.equal(approval.status, 1)
     assert.match(approval.stdout, /fail github: .* -- no rule requires an approving review; fix:/)
   })
+  /** Give the scratch checkout an App whose key is looked for in a directory that holds `pems` keys. */
+  const app = ({ root, env }, pems) => {
+    mkdirSync(join(root, 'policy'), { recursive: true })
+    writeFileSync(join(root, 'policy/tool-settings.json'), JSON.stringify({ githubAppId: '1', githubRepositoryOwner: 'example-owner', githubRepository: 'example-repo' }))
+    env.GITHUB_APP_KEY_DIR = join(root, 'keys')
+    mkdirSync(env.GITHUB_APP_KEY_DIR)
+    for (let n = 0; n < pems; n++) writeFileSync(join(env.GITHUB_APP_KEY_DIR, `key-${n}.pem`), '')
+  }
+  test('control: an App whose one key is on this machine gets every probe ok; in `solo`, and in the container, the key is not asked for', () => {
+    const held = fixture((f) => app(f, 1))()
+    assert.equal(held.status, 0, held.stdout + held.stderr)
+    assert.deepEqual(lines(held), [])
+    assert.match(held.stdout, /ok +github: this machine holds the GitHub App's key/)
+    const solo = fixture((f) => { app(f, 0); mode(f.root, 'solo'); f.env.STUB_GH_RULES = JSON.stringify([CHECK]) })()
+    assert.deepEqual(lines(solo), [])
+    assert.doesNotMatch(solo.stdout, /the GitHub App's key/)
+    const inContainer = fixture((f) => app(f, 0))('--container')
+    assert.deepEqual(lines(inContainer), [])
+    assert.doesNotMatch(inContainer.stdout, /this machine holds the GitHub App's key/)
+  })
   for (const [name, breakIt, reason, status = 1, args = []] of [
+    ['an App, and no key on this machine', (f) => app(f, 0), /warn github: this machine holds the GitHub App's key, so a session here can open a pull request as the App -- .*keys holds 0 \.pem file\(s\), where it must hold the App's one private key; fix: put the key there/, 0],
+    ['an App, and two keys on this machine', (f) => app(f, 2), /warn github: this machine holds the GitHub App's key.* -- .*keys holds 2 \.pem file\(s\)/, 0],
     ['a git older than the floor', ({ env }) => { env.STUB_GIT_VERSION = '2.19.9' }, /fail toolchain: git is 2\.20\.0 or later -- git is 2\.19\.9/],
     ['no mise', ({ root }) => rmSync(join(root, '.stub-bin/mise')), /fail toolchain: mise is installed/],
     ['a pinned tool missing', ({ env }) => { env.STUB_MISE_MISSING = 'gh  2.102.0' }, /fail toolchain: every tool mise\.toml pins is installed -- gh missing; fix: `mise run bootstrap`/],

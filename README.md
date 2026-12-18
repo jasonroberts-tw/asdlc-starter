@@ -146,6 +146,11 @@ partway through. The credential helper answers only for github.com, so the token
 another host. A Target project Deployed without an App still gets the container, but its work is
 pushed from the host.
 
+A session on the host runs `gh` as the operator, and GitHub lets nobody approve their own pull
+request. So on the host a session opens its pull request with `scripts/gh-as-app.mjs`, which runs
+`gh pr create` with the App's token and no other `gh` command. The App is then the author, and the
+operator can approve it. The script reads the App's key from the directory the container mounts.
+
 ### One harness source for Claude Code, Codex, GitHub Copilot and OpenCode
 
 Skills, agents and hook declarations live once, under `.harness/`. `render-integrations.mjs` renders
