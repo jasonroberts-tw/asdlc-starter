@@ -7,6 +7,7 @@
  */
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -67,6 +68,21 @@ test('Deploy publishes one clean main commit and a Tracker that Bob can hydrate'
   assert.ok(existsSync(join(f.target, '.claude/settings.json')))
   assert.ok(!existsSync(join(f.target, '.codex')))
   assert.equal(JSON.parse(readFileSync(join(f.target, 'package.json'))).name, values.projectName)
+  // The Deploy record: this checkout's commit, the values as substituted, and each copied file as written.
+  const record = JSON.parse(readFileSync(join(f.target, '.harness/deploy.json'), 'utf8'))
+  assert.equal(record.version, 1)
+  assert.equal(record.template.commit, git(source, 'rev-parse', 'HEAD'))
+  assert.equal(record.template.dirty, git(source, 'status', '--porcelain', '--', 'template/') !== '')
+  assert.deepEqual(record.values, { ...Object.fromEntries(Object.keys(values).sort().map((name) => [name, String(values[name])])), trackerRemote: f.origin })
+  const tracked = git(source, 'ls-files', '--', 'template/').split('\n').map((file) => file.slice('template/'.length))
+  assert.deepEqual(Object.keys(record.files), [...tracked].sort())
+  for (const file of ['package.json', 'AGENTS.md', '.beads/config.yaml']) {
+    assert.equal(record.files[file], 'sha256:' + createHash('sha256').update(readFileSync(join(f.target, file))).digest('hex'), file)
+  }
+  // Never a bare hex string: the Target's secrets gate reads one beside a path such as
+  // `scripts/github-app-token.mjs` as an API key. The Template test's Gates step runs that gate.
+  for (const digest of Object.values(record.files)) assert.match(digest, /^sha256:[0-9a-f]{64}$/)
+  assert.match(git(f.target, 'ls-tree', 'main', '.harness/deploy.json'), /^100644 /)
   // MIT requires the notice in every copy, so the Target's notice must match this repository's LICENSE.
   assert.ok(readFileSync(join(f.target, 'THIRD_PARTY_NOTICES'), 'utf8').endsWith(readFileSync(join(source, 'LICENSE'), 'utf8')))
   assert.equal(readFileSync(join(f.target, '.beads/config.yaml'), 'utf8'),
@@ -99,6 +115,7 @@ test('Deploy without a GitHub App leaves the App keys empty', (t) => {
   assert.equal(result.status, 0, result.stdout + result.stderr)
   const policy = JSON.parse(readFileSync(join(f.target, 'policy/tool-settings.json')))
   assert.equal(policy.githubAppId, '')
+  assert.equal(JSON.parse(readFileSync(join(f.target, 'policy/delivery.json'))).reviewMode, values.reviewMode)
   assert.equal(policy.githubRepository, values.githubRepository)
 })
 
@@ -123,6 +140,11 @@ test('Deploy uses tracked working-tree bytes and index modes even when the Targe
   const result = deploy(f, [], checkout)
   assert.equal(result.status, 0, result.stdout + result.stderr)
   assert.equal(JSON.parse(readFileSync(join(f.target, 'package.json'))).description, pkg.description)
+  // This checkout's origin is a local path and its template/ holds uncommitted changes.
+  const record = JSON.parse(readFileSync(join(f.target, '.harness/deploy.json'), 'utf8'))
+  assert.deepEqual(record.template, { repository: null, commit: git(checkout, 'rev-parse', 'HEAD'), dirty: true })
+  assert.equal(record.files['tracked.bin'], 'sha256:' + createHash('sha256').update(binary).digest('hex'))
+  assert.ok(!('untracked.txt' in record.files))
   assert.deepEqual(readFileSync(join(f.target, 'tracked.bin')), binary)
   assert.ok(!existsSync(join(f.target, 'untracked.txt')))
   assert.match(git(f.target, 'ls-tree', 'main', 'tracked.sh'), /^100755 /)
@@ -137,6 +159,8 @@ for (const [name, change, reason, extra] of [
   ['unknown value', (f) => writeFileSync(f.input, JSON.stringify({ ...values, unknown: 'x' })), /unknown value: unknown/i],
   ['some GitHub App values', (f) => { const v = { ...values }; delete v.githubAppId; writeFileSync(f.input, JSON.stringify(v)) }, /every GitHub App value or none; missing: githubAppId/i],
   ['empty value', (f) => writeFileSync(f.input, JSON.stringify({ ...values, projectName: '' })), /empty value: projectName/i],
+  ['no review mode', (f) => { const v = { ...values }; delete v.reviewMode; writeFileSync(f.input, JSON.stringify(v)) }, /missing required value: reviewMode/i],
+  ['a review mode that is neither word', (f) => writeFileSync(f.input, JSON.stringify({ ...values, reviewMode: 'team' })), /reviewMode must be one of: approval, solo/],
   ['existing file', (f) => writeFileSync(join(f.target, 'keep.txt'), 'keep me'), /target is not empty/i],
   ['symlink destination', (f) => symlinkSync(f.directory, join(f.target, 'policy')), /target is not empty/i],
   ['unknown integration', () => {}, /unknown CLI integration: unknown/i, ['--integrations', 'unknown']],
@@ -184,6 +208,40 @@ test('Deploy runs the Template\'s own dependency gate when nothing names another
   assert.match(result.stderr, /osv-scanner could not start/)
   assert.match(result.stderr, /--skip-deps-check/)
   assert.deepEqual(readdirSync(f.target), before)
+})
+
+for (const [url, repository] of [
+  ['git@github.com:example-owner/example-template.git', 'https://github.com/example-owner/example-template'],
+  ['https://someone:a-secret-token@example.com/owner/template.git', 'https://example.com/owner/template'],
+  ['ssh://git@example.com:2222/owner/template', 'https://example.com/owner/template'],
+  ['../somewhere/local', null],
+]) {
+  test('Deploy records the Template repository with no credential or local path: ' + url, (t) => {
+    const f = fixture(t)
+    const checkout = join(f.directory, 'source')
+    git(f.directory, 'clone', '--no-local', source, checkout)
+    writeFileSync(join(checkout, 'scripts/deploy.mjs'), readFileSync(cli))
+    git(checkout, 'remote', 'set-url', 'origin', url)
+    const result = deploy(f, [], checkout)
+    assert.equal(result.status, 0, result.stdout + result.stderr)
+    const text = readFileSync(join(f.target, '.harness/deploy.json'), 'utf8')
+    assert.equal(JSON.parse(text).template.repository, repository)
+    assert.ok(!text.includes('a-secret-token') && !text.includes('somewhere/local'))
+    assert.equal(JSON.parse(text).template.dirty, false)
+  })
+}
+
+test('Deploy refuses a Template that tracks the Deploy record\'s own path, before copying', (t) => {
+  const f = fixture(t)
+  const checkout = join(f.directory, 'source')
+  git(f.directory, 'clone', '--no-local', source, checkout)
+  writeFileSync(join(checkout, 'scripts/deploy.mjs'), readFileSync(cli))
+  writeFileSync(join(checkout, 'template/.harness/deploy.json'), '{}\n')
+  git(checkout, 'add', 'template/.harness/deploy.json')
+  const result = deploy(f, [], checkout)
+  assert.notEqual(result.status, 0)
+  assert.match(result.stderr, /Template tracks the Deploy record/)
+  assert.ok(!existsSync(join(f.target, 'package.json')))
 })
 
 test('Deploy reports an origin push refusal', (t) => {

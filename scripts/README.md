@@ -22,9 +22,16 @@ Deploy first runs the Template's dependency gate over `template/`, which reads o
 a Template that gate refuses or cannot check, with the gate's findings, before it copies anything.
 `--skip-deps-check` Deploys without the check.
 
+Deploy also writes `.harness/deploy.json` into the Target: the Template's repository and commit,
+whether `template/` held uncommitted changes, the substituted values, and a SHA-256 of each file
+it copied. Deploy from a clean checkout whose `origin` is the Template's repository, so that the
+record names a commit that holds exactly what was Deployed.
+
 Use an empty git repository with an empty `origin`. Start the values file from
 [`tests/template/fixtures/values.json`](../tests/template/fixtures/values.json) and replace its dummy
 project and App identity with the project's values. `trackerRemote` defaults to origin's URL.
+`reviewMode` is `approval` when a person other than a pull request's author can approve it, and
+`solo` when one operator opens and merges every pull request; Deploy refuses any other word.
 The four App values (`githubAppId`, `githubAppInstallationId`, `githubAppBotLogin`,
 `githubAppBotUserId`) are optional together. When all four are left out, Deploy writes them empty,
 and the Target project makes its changes on the host under the operator's account.

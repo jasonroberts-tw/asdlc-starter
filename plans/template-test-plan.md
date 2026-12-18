@@ -104,13 +104,16 @@ criteria and changes it by editing it here, rather than restating it.
   | `githubAppBotLogin` | `policy/tool-settings.json` |
   | `githubAppBotUserId` | `policy/tool-settings.json` |
   | `trackerRemote` | `.beads/config.yaml` |
+  | `reviewMode` | `policy/delivery.json` |
 
   Substitution fills the token inside the JSON string that contains it. The App id, installation
   id and bot user id therefore reach the helper as positive decimal strings; it also accepts JSON
   numbers, and refuses unfilled placeholders, malformed ids and ids outside Node's safe integer
   range. The container's host key directory is described in
   `template/.devcontainer/README.md`.
-- **Required values** are the project name and the GitHub owner and repository. The GitHub App's
+- **Required values** are the project name, the GitHub owner and repository, and the review mode.
+  The review mode is `approval` or `solo`, and Deploy refuses any other word, because the `open-pr`
+  skill and the doctor each take one of two branches on it. The test's fixture gives `approval`. The GitHub App's
   identity (app id, installation id, bot login and bot user id) is optional, but only as a whole.
   Without it, Deploy writes the four keys empty, and the Target project makes its changes on the
   host under the operator's account. The dev container then cannot push. The test's fixture gives
@@ -130,7 +133,11 @@ The Structure step checks each of these:
    by the value of `name`. CLI entry points are rendered from the shared `.harness/` definitions,
    with paths and native formats determined by the selected integrations; the tree holds those
    outputs and their `.harness/integrations.json` ownership manifest. There are no outputs for an
-   unselected integration. Tracker creation adds `.beads/README.md` and `.beads/metadata.json`.
+   unselected integration. The tree also holds `.harness/deploy.json`, the Deploy record: the
+   Template's repository and commit, whether `template/` held uncommitted changes, the substituted
+   values, and a digest of each Template file as Deploy wrote it, in the form `sha256:<hex>`. The repository is the checkout's
+   origin as an `https` address with no credential, or null when origin is not a URL. The test
+   derives every other key itself. Tracker creation adds `.beads/README.md` and `.beads/metadata.json`.
    Metadata records the Dolt backend, embedded mode, project database name and a generated UUID.
    Deploy restores the substituted Template bytes after bd's incidental configuration and
    `.gitignore` edits; no edited Template file is an exception to the comparison.
@@ -149,6 +156,7 @@ deploy plan. They are listed here so that selftest has a spec:
 - a target that is not a git repository, has a commit, or has no `origin`;
 - a values file that lacks a required name the Template uses, names one it does not use, or gives
   an empty value; `trackerRemote` may be omitted because it defaults to origin's URL;
+- a `reviewMode` that is neither `approval` nor `solo`;
 - a push to origin that fails;
 - a Template its own dependency gate refuses, or cannot check, unless `--skip-deps-check` is given.
   The refusal passes on the gate's findings and names the flag, and nothing has been copied.

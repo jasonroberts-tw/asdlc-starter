@@ -10,6 +10,7 @@
 | `CLAUDE.md` | Claude's entry point into the shared `AGENTS.md` rules |
 | `worktree-CONTEXT.md.tmpl` | Shared briefing, rendered for the active CLI and then the worktree |
 | `integrations.json` (generated in a Target project) | Selected integrations and digests of owned output files |
+| `deploy.json` (written once, by Deploy, in a Target project) | The Template's repository and commit, the substituted values, and a digest of each file Deploy copied, as it wrote it. A digest that no longer matches marks a file this project has changed. Nothing rewrites it. |
 
 The Template contains these sources instead of pre-rendered CLI directories. Deploy copies common
 files, including this directory and the rendering tools, then invokes the integration renderer.
