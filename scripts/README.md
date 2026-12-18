@@ -6,14 +6,19 @@ instructions disagree; [the Deploy plan](../plans/deploy-plan.md) explains imple
 | File | Role |
 |---|---|
 | `README.md` | Commands and requirements for these scripts |
-| `deploy.mjs` | Substitutes values, renders selected integrations, creates and publishes the Tracker and initial commit |
+| `deploy.mjs` | Checks the Template's dependencies, substitutes values, renders selected integrations, creates and publishes the Tracker and initial commit |
 | `deploy.selftest.mjs` | Exercises successful deployments, tracked bytes/modes, selected integrations, and refusals in scratch repositories |
 
-Run Deploy from this checkout with Node, git, the Template's pinned bd, and a configured git identity:
+Run Deploy from this checkout with Node, git, the Template's pinned bd and osv-scanner, and a
+configured git identity:
 
 ```sh
-node scripts/deploy.mjs --values values.json [--integrations claude,codex] ../target
+node scripts/deploy.mjs --values values.json [--integrations claude,codex] [--skip-deps-check] ../target
 ```
+
+Deploy first runs the Template's dependency gate over `template/`, which reads osv.dev. It refuses
+a Template that gate refuses or cannot check, with the gate's findings, before it copies anything.
+`--skip-deps-check` Deploys without the check.
 
 Use an empty git repository with an empty `origin`. Start the values file from
 [`tests/template/fixtures/values.json`](../tests/template/fixtures/values.json) and replace its dummy

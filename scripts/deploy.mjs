@@ -2,8 +2,15 @@
  * Deploys tracked Template files, selected CLI integrations, and a new Tracker to an empty project.
  * Copying files alone leaves a remote that the next machine cannot bootstrap; init also commits
  * automatically, so its root commit must be completed before publishing rather than adding a second.
- *   node scripts/deploy.mjs --values values.json [--integrations claude,codex] <target-dir>
+ *   node scripts/deploy.mjs --values values.json [--integrations claude,codex] [--skip-deps-check] <target-dir>
  * Needs Node, git, pinned bd, a git identity and a writable origin; no node_modules or GitHub API.
+ * Before it copies, it runs the Template's own dependency gate (`template/scripts/check-deps.mjs`)
+ * over `template/`, which needs the pinned osv-scanner on the PATH and osv.dev. A Target's CI runs
+ * that gate over the lockfile Deploy copies, so a Template the gate refuses gives the Target a trunk
+ * that fails its first pull request: on 2026-12-04 a Deploy did, two days after the Template's daily
+ * job turned red. `--skip-deps-check` Deploys without the check, for a machine with no network or
+ * an advisory nobody can clear yet. `DEPLOY_DEPS_CHECK` names another script to run in its place,
+ * which is how the selftest runs offline.
  * KIND: one-time project deployment.
  * INVARIANTS: preflight before copying; never replace existing work; preserve tracked bytes/modes.
  * RE-ENTRY: refuses an initialized project; failures after copying leave evidence for inspection.
@@ -16,7 +23,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { selectIntegrations } from '../template/tools/integrations/adapters.mjs'
 
 const source = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const usage = 'usage: deploy.mjs --values file [--integrations claude,codex] <target-dir>'
+const usage = 'usage: deploy.mjs --values file [--integrations claude,codex] [--skip-deps-check] <target-dir>'
 const APP_VALUES = ['githubAppId', 'githubAppInstallationId', 'githubAppBotLogin', 'githubAppBotUserId']
 function command(program, args, cwd) {
   const result = spawnSync(program, args, { cwd, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 })
@@ -29,6 +36,7 @@ function command(program, args, cwd) {
 function git(target, ...args) { return command('git', ['-C', target, ...args], source).trim() }
 function argumentsOf(args) {
   let valuesFile, target, integrations
+  let skipDepsCheck = false
   const seen = new Set()
   for (let index = 0; index < args.length; index++) {
     const arg = args[index]
@@ -40,12 +48,22 @@ function argumentsOf(args) {
       if (!value || value.startsWith('--')) throw new Error('Missing value for ' + arg)
       if (arg === '--values') valuesFile = resolve(value)
       else integrations = value.split(',').map((id) => id.trim())
-    } else if (arg.startsWith('-')) throw new Error('Unknown argument: ' + arg)
+    } else if (arg === '--skip-deps-check') skipDepsCheck = true
+    else if (arg.startsWith('-')) throw new Error('Unknown argument: ' + arg)
     else if (target) throw new Error('Expected one Target directory')
     else target = resolve(arg)
   }
   if (!valuesFile || !target) throw new Error(usage)
-  return { valuesFile, target, integrations: selectIntegrations(integrations) }
+  return { valuesFile, target, integrations: selectIntegrations(integrations), skipDepsCheck }
+}
+// The gate's own output names each refused package or why it could not run, so it is passed on whole.
+function checkTemplateDependencies() {
+  const check = process.env.DEPLOY_DEPS_CHECK || join(source, 'template/scripts/check-deps.mjs')
+  const result = spawnSync(process.execPath, [check], { cwd: join(source, 'template'), encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 })
+  if (!result.error && result.status === 0) return
+  const output = result.error?.message || [result.stdout, result.stderr].map((text) => text.trim()).filter(Boolean).join('\n') || 'exit ' + result.status
+  throw new Error("the Template's dependency check did not pass, so the Target's trunk would fail its first pull request:\n" + output +
+    "\nRepair the Template first (`mise run deps:check` in template/), or pass --skip-deps-check to Deploy it as it is.")
 }
 function preflightTarget(target) {
   if (!existsSync(target) || !lstatSync(target).isDirectory()) throw new Error('Target is not a git repository directory')
@@ -128,10 +146,11 @@ function stageFiles(target, files) {
 }
 
 try {
-  const { valuesFile, target, integrations } = argumentsOf(process.argv.slice(2))
+  const { valuesFile, target, integrations, skipDepsCheck } = argumentsOf(process.argv.slice(2))
   const origin = preflightTarget(target)
   const input = JSON.parse(readFileSync(valuesFile, 'utf8'))
   const files = fill(templateFiles(), input, origin)
+  if (!skipDepsCheck) checkTemplateDependencies()
   writeFiles(target, files)
   const { writeIntegrations } = await import(pathToFileURL(join(target, 'tools/integrations/write.mjs')))
   const rendered = writeIntegrations({ root: target, target, integrations })

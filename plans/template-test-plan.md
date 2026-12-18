@@ -83,6 +83,11 @@ criteria and changes it by editing it here, rather than restating it.
   `template/tools/integrations/write.mjs`.
 - The test uses `/src/scripts/deploy.mjs`. `TEMPLATE_TEST_DEPLOY` can override that container path;
   a missing file fails the Deploy step with "Deploy not found".
+- Before it copies anything, it runs the Template's dependency gate
+  (`template/scripts/check-deps.mjs`) over `template/`. That needs the pinned osv-scanner on the
+  PATH, which the image has through mise, and osv.dev. `--skip-deps-check` Deploys without the
+  check. The test does not pass that flag, so its Deploy step fails while the gate refuses the
+  Template's lockfile.
 
 ### What it takes
 
@@ -144,7 +149,9 @@ deploy plan. They are listed here so that selftest has a spec:
 - a target that is not a git repository, has a commit, or has no `origin`;
 - a values file that lacks a required name the Template uses, names one it does not use, or gives
   an empty value; `trackerRemote` may be omitted because it defaults to origin's URL;
-- a push to origin that fails.
+- a push to origin that fails;
+- a Template its own dependency gate refuses, or cannot check, unless `--skip-deps-check` is given.
+  The refusal passes on the gate's findings and names the flag, and nothing has been copied.
 
 Whether a refused Deploy undoes what it had done is the deploy plan's call.
 
