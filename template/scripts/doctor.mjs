@@ -24,10 +24,9 @@
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { basename, delimiter, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { keyDirectory } from './gh-as-app.mjs'
 import { TRUNK } from './hooks/_shared.mjs'
 
 const SELF = fileURLToPath(import.meta.url)
@@ -185,7 +184,9 @@ function appKey(root) {
   let policy
   try { policy = JSON.parse(readFileSync(join(root, 'policy/tool-settings.json'), 'utf8')) } catch { return [] }
   if (!/^\d+$/.test(String(policy.githubAppId ?? '')) || reviewMode(root) !== 'approval') return []
-  const dir = keyDirectory(root)
+  // The directory `scripts/gh-as-app.mjs` reads, by the same rule; the doctor imports no script, so
+  // that a checkout holding it and `hooks/_shared.mjs` alone can run it. Change both together.
+  const dir = process.env.GITHUB_APP_KEY_DIR || join(homedir(), '.github-app', String(policy.githubRepositoryOwner), String(policy.githubRepository))
   let keys = []
   try { keys = readdirSync(dir).filter((file) => file.endsWith('.pem')) } catch {}
   const probe = 'this machine holds the GitHub App\'s key, so a session here can open a pull request as the App'
@@ -272,7 +273,6 @@ async function selftest() {
     mkdirSync(bin)
     cpSync(SELF, join(root, 'scripts/doctor.mjs'))
     cpSync(join(dirname(SELF), 'hooks/_shared.mjs'), join(root, 'scripts/hooks/_shared.mjs'))
-    cpSync(join(dirname(SELF), 'gh-as-app.mjs'), join(root, 'scripts/gh-as-app.mjs'))
     writeFileSync(join(root, '.github/workflows/verify.yml'), 'name: verify\njobs:\n  gates:\n    runs-on: ubuntu-latest\n')
     writeFileSync(join(root, 'scripts/git-hooks.mjs'), 'const MIN_GIT = [2, 20, 0]\n')
     writeFileSync(join(root, 'scripts/skill-sources.mjs'), "if (process.env.STUB_SYNC) console.log(process.env.STUB_SYNC)\n")

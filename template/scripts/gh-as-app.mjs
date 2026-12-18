@@ -59,8 +59,11 @@ function baseOf(args) {
   return base
 }
 
-/** Where the App's private key is: the caller's directory, or the one the dev container mounts from this machine. */
-export function keyDirectory(root = ROOT, env = process.env) {
+/**
+ * Where the App's private key is: the caller's directory, or the one the dev container mounts from
+ * this machine. `scripts/doctor.mjs` holds the same rule for its probe; change both together.
+ */
+function keyDirectory(root = ROOT, env = process.env) {
   if (env.GITHUB_APP_KEY_DIR) return env.GITHUB_APP_KEY_DIR
   const policy = JSON.parse(readFileSync(join(root, 'policy/tool-settings.json'), 'utf8'))
   return join(homedir(), '.github-app', String(policy.githubRepositoryOwner), String(policy.githubRepository))
