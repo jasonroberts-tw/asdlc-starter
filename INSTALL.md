@@ -167,11 +167,15 @@ out.
 
 ## 7. Deploy
 
-Deploy runs under the Template's mise toolchain, which provides its pinned bd:
+Deploy runs under the Template's mise toolchain, which provides its pinned bd and osv-scanner:
 
 ```sh
 (cd template && mise exec -- node ../scripts/deploy.mjs --values ../values.json --integrations "$INTEGRATIONS" "$TARGET")
 ```
+
+Deploy first runs the Template's dependency gate, and refuses a Template that gate refuses, because
+the Target's first pull request would fail the same gate. When it refuses, show the person the
+packages it names. Pass `--skip-deps-check` only when they say to Deploy the Template as it is.
 
 Deploy ends with `Deployed <integrations> into <target>`. Afterwards, `main` on origin holds one
 commit, and origin also holds the Tracker at `refs/dolt/data`:

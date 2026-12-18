@@ -193,7 +193,10 @@ To have an agent walk you through it, including the GitHub repository and App, p
 [INSTALL.md](INSTALL.md).
 
 The Target must be an empty git repository with an empty `origin`. Deploy needs Node, git, a git
-identity, and the Template's pinned bd. It installs no npm packages. Add
+identity, and the Template's pinned bd and osv-scanner. It installs no npm packages. Before it
+copies anything, Deploy runs the Template's dependency gate, and refuses a Template that gate
+refuses, because the Target's first pull request would fail the same gate. Repair the Template's
+lockfile then, or pass `--skip-deps-check` to Deploy it as it is. Add
 `--integrations codex`, `--integrations copilot`, `--integrations opencode` or a list such as
 `--integrations claude,copilot`
 to select the integrations; Claude is the default. See [Deploy's contract](plans/template-test-plan.md#what-the-template-test-requires-of-deploy)
