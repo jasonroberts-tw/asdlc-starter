@@ -72,7 +72,11 @@ with the operator's answer. Link it with `bd update <feature id> --spec-id <path
 
 ## 9. Gate 1: intent
 
+Before the gate, since a review after it can undo what the operator confirmed, hand the
+`adversarial-verifier` agent the spec and act on its report as the `work` skill § 6 says. A refuted
+claim that turns on a product decision joins step 7's questions.
+
 Show the operator the use case, non-goals, criteria and dependencies, and ask them to confirm.
 MUST NOT start Design without that confirmation. Once they confirm, set the `**Status:**` line to
-`Intent confirmed <date>`, and open the pull request with the `open-pr` skill. Its body quotes the
-operator's confirmation. Design follows, with the `design` skill.
+`Intent confirmed <date>`, and open the pull request with the `open-pr` skill, naming that review.
+Its body quotes the operator's confirmation. Design follows, with the `design` skill.

@@ -47,10 +47,11 @@ Report:
 - each check you could not run, and why.
 
 A gap is **blocking** when the change is wrong while the gap stands: a criterion is unmet or
-untested, a contract, a protected test or the track's rule is broken, a gate fails, or the code has
-a defect or a security hole. Every other gap is **minor**: wording, naming, a comment, or a stronger
-test of something a test already holds. When unsure, say blocking and say why, because a gap marked
-minor gets no second review.
+untested, a contract, a protected test or the track's rule is broken, a gate fails, the code has
+a defect or a security hole, or a document, comment or prompt says something false, which an agent
+would act on. Every other gap is **minor**, of a kind you name: code or test, such as a stronger
+test of something a test already holds; or wording, such as naming or a clearer comment. When
+unsure, say blocking and say why, because a minor gap gets no second review.
 
 On a re-review, the parent also passes your earlier report and the range of the fixes. Say whether
 each earlier blocking gap is closed, then review that range alone, and report a gap outside it only

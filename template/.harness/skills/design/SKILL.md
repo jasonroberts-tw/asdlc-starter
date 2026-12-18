@@ -89,9 +89,13 @@ are the one exception, and the spec links each.
 
 ## 8. Gate 2: design approval
 
+Before the gate, since a review after it can undo the approval, hand the `adversarial-verifier`
+agent the spec and its new decision records, and act on its report as the `work` skill § 6 says.
+Raise at the gate a refuted claim that turns on the operator's choice.
+
 Show the operator the spec, and ask them to approve it. MUST NOT write implementation code for the
 feature before that approval. Once they approve, set the `**Status:**` line to `Design approved
-<date>`, mark each new decision record accepted, and open the pull request with the `open-pr` skill.
-Its body quotes the approval. No story writes code until that pull request merges, because the
+<date>`, mark each new decision record accepted, and open the pull request with the `open-pr` skill,
+naming that review. Its body quotes the approval. No story writes code until that pull request merges, because the
 delivery hook reads the spec on `origin/main`. Any later change to the approved spec needs the operator's approval of
 that change. Plan follows, with the `plan-stories` skill.
