@@ -55,6 +55,10 @@ refuses that push from the agents' App; once they have, run `gh pr create`.
     git push -u origin <branch>
     gh pr create --base main --head <branch> --title "<title>" --body-file <file>
 
+On the host, in `approval` mode with an App (`githubAppId`, `policy/tool-settings.json`), run
+`node scripts/gh-as-app.mjs` in place of that `gh`: the App is then the author, so the operator
+can approve it.
+
 Open it ready for review, since GitHub merges no draft: `--draft` only when the request says draft.
 If the create fails, run `gh pr list --head <branch>` before retrying: a create can land after its
 client gives up.

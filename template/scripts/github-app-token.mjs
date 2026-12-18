@@ -1,5 +1,6 @@
 /**
- * The agents' GitHub App tokens, for `git` and `gh` in the dev container. It mints an
+ * The agents' GitHub App tokens, for `git` and `gh` in the dev container, and for
+ * `scripts/gh-as-app.mjs` on the host, which opens a pull request with one. It mints an
  * installation access token for the App `githubAppId` names, on the
  * installation `githubAppInstallationId` names (`policy/tool-settings.json`), for the one
  * repository `githubRepository` names, signing the request with the App's private key: the

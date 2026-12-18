@@ -65,6 +65,12 @@ pre-push:
         - '.beads/PRIME.md'
         - 'tasks.toml'
       run: mise run citations:selftest
+    - name: gh-as-app-selftest
+      glob:
+        - 'scripts/gh-as-app.mjs'
+        - 'scripts/hooks/_shared.mjs'
+        - 'tasks.toml'
+      run: mise run gh-as-app:selftest
     - name: github-app-token-selftest
       glob:
         - 'scripts/github-app-token.mjs'

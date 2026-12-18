@@ -89,6 +89,16 @@ real push's environment and input. It refuses a clone whose hooks are not instal
 than 2.54.0, rather than report a clean run that ran nothing.'''
 run = "node scripts/git-hooks.mjs --gates"
 
+["gh-as-app:selftest"]
+description = '''
+`scripts/gh-as-app.mjs`, which opens a pull request as the agents' GitHub App from the host, over a
+stub helper and a stub gh: `pr create` on the trunk handed to gh with the App's token and every
+argument, the key looked for where the dev container mounts it from; and every other subcommand,
+another base, a project with no App, a helper that fails or prints nothing, and a gh that is not
+there each refused for its reason, with no gh run. Without it a session on the host could open the
+pull request as the operator after a failed mint, or approve one as the App.'''
+run = "node scripts/gh-as-app.mjs --selftest"
+
 ["github-app-token:selftest"]
 description = '''
 The dev container's GitHub App helper, over a stub of GitHub's endpoint on loopback and a key it

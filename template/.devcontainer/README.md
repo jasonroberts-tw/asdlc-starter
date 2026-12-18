@@ -21,7 +21,8 @@ The container's workspace folder takes the repository's bare name. The App key d
 host is `~/.github-app/<owner>/<repository>/`, with the owner and repository filled from those
 values. Create that directory before starting the container; Docker requires it to exist even
 when it is empty. Put the App's one `.pem` private key there. The directory is mounted read-only
-at the path `GITHUB_APP_KEY_DIR` names in `devcontainer.json`.
+at the path `GITHUB_APP_KEY_DIR` names in `devcontainer.json`. On the host,
+`scripts/gh-as-app.mjs` reads the key from the same directory to open a pull request as the App.
 
 A project Deployed with no App has empty App keys in `policy/tool-settings.json`. Its container
 still clones the repository and runs Bootstrap. Its `git` and `gh` cannot reach GitHub, so a
