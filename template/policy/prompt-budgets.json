@@ -10,8 +10,8 @@
       "means": "The most words `.beads/PRIME.md` may hold: what `bd prime` prints at every session start and before every compaction, in place of its own text, so every session pays for each word. Set to its count on 2026-10-11; a raise edits this value and says why here."
     },
     ".harness/agents/adversarial-verifier.md": {
-      "words": 329,
-      "means": "The most words `.harness/agents/adversarial-verifier.md` may hold: the agent `open-pr` § 3 hands a branch to before its push, loaded into each such run. Set to its count on 2026-10-11; a raise edits this value and says why here. Raised by 33, to 329, on 2026-12-18, when a throwaway script moved from a temporary directory to `.scratch/`: the briefing forbids writing outside the worktree, and the here-documents that wrote those scripts were refused."
+      "words": 330,
+      "means": "The most words `.harness/agents/adversarial-verifier.md` may hold: the agent `open-pr` § 3 hands a branch to before its push, loaded into each such run. Set to its count on 2026-10-11; a raise edits this value and says why here. Raised by 34, to 330, on 2026-12-18, when a throwaway script moved from a temporary directory to `.scratch/`: the briefing forbids writing outside the worktree, and the here-documents that wrote those scripts were refused."
     },
     ".harness/agents/skill-assessor.md": {
       "words": 368,
