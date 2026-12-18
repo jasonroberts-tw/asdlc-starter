@@ -14,10 +14,3 @@
 # binary is left byte-exact; a baseline PNG is `i/-text` and stays untouched. (A plain-ASCII script
 # that git scored binary once sat beside them, so re-measure rather than assume.)
 * text=auto eol=lf
-
-# The protected-tests list, the file `protectedTestsFile` names in policy/delivery.json. Every story
-# appends a line to it, so two stories worked at once both change its last lines, and each rebase of
-# the second would stop on a conflict in a file a gate holds. `union` keeps the lines of both sides.
-# A line is never edited in place: only the operator deletes one, in a commit of their own. If the
-# policy names another file, name it here too.
-docs/specs/protected-tests.txt merge=union
