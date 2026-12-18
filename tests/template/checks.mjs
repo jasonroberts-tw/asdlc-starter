@@ -75,7 +75,7 @@ export async function checkStructure(source, valuesFile, origin, alice, fixtures
       mkdirSync(dirname(file), { recursive: true })
       writeFileSync(file, bytes)
       chmodSync(file, mode === '100755' ? 0o755 : 0o644)
-      digests.push([path, createHash('sha256').update(bytes).digest('hex')])
+      digests.push([path, 'sha256:' + createHash('sha256').update(bytes).digest('hex')])
     }
     // The Deploy record. The repository comes from the checkout's origin, which this test does not
     // choose, so only its shape is checked: null, or an https address that carries no credential.

@@ -77,8 +77,11 @@ test('Deploy publishes one clean main commit and a Tracker that Bob can hydrate'
   const tracked = git(source, 'ls-files', '--', 'template/').split('\n').map((file) => file.slice('template/'.length))
   assert.deepEqual(Object.keys(record.files), [...tracked].sort())
   for (const file of ['package.json', 'AGENTS.md', '.beads/config.yaml']) {
-    assert.equal(record.files[file], createHash('sha256').update(readFileSync(join(f.target, file))).digest('hex'), file)
+    assert.equal(record.files[file], 'sha256:' + createHash('sha256').update(readFileSync(join(f.target, file))).digest('hex'), file)
   }
+  // Never a bare hex string: the Target's secrets gate reads one beside a path such as
+  // `scripts/github-app-token.mjs` as an API key. The Template test's Gates step runs that gate.
+  for (const digest of Object.values(record.files)) assert.match(digest, /^sha256:[0-9a-f]{64}$/)
   assert.match(git(f.target, 'ls-tree', 'main', '.harness/deploy.json'), /^100644 /)
   // MIT requires the notice in every copy, so the Target's notice must match this repository's LICENSE.
   assert.ok(readFileSync(join(f.target, 'THIRD_PARTY_NOTICES'), 'utf8').endsWith(readFileSync(join(source, 'LICENSE'), 'utf8')))
@@ -139,7 +142,7 @@ test('Deploy uses tracked working-tree bytes and index modes even when the Targe
   // This checkout's origin is a local path and its template/ holds uncommitted changes.
   const record = JSON.parse(readFileSync(join(f.target, '.harness/deploy.json'), 'utf8'))
   assert.deepEqual(record.template, { repository: null, commit: git(checkout, 'rev-parse', 'HEAD'), dirty: true })
-  assert.equal(record.files['tracked.bin'], createHash('sha256').update(binary).digest('hex'))
+  assert.equal(record.files['tracked.bin'], 'sha256:' + createHash('sha256').update(binary).digest('hex'))
   assert.ok(!('untracked.txt' in record.files))
   assert.deepEqual(readFileSync(join(f.target, 'tracked.bin')), binary)
   assert.ok(!existsSync(join(f.target, 'untracked.txt')))

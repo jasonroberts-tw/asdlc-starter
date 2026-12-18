@@ -132,7 +132,7 @@ The Structure step checks each of these:
    outputs and their `.harness/integrations.json` ownership manifest. There are no outputs for an
    unselected integration. The tree also holds `.harness/deploy.json`, the Deploy record: the
    Template's repository and commit, whether `template/` held uncommitted changes, the substituted
-   values, and a SHA-256 of each Template file as Deploy wrote it. The repository is the checkout's
+   values, and a digest of each Template file as Deploy wrote it, in the form `sha256:<hex>`. The repository is the checkout's
    origin as an `https` address with no credential, or null when origin is not a URL. The test
    derives every other key itself. Tracker creation adds `.beads/README.md` and `.beads/metadata.json`.
    Metadata records the Dolt backend, embedded mode, project database name and a generated UUID.

@@ -15,7 +15,9 @@
  * whether `template/` held uncommitted changes, the substituted values, and a SHA-256 of each file
  * it copied, as written. Deploy is one-time, so without the record nothing in a Target says which
  * Template it came from, and a later update cannot tell a file the Target changed from one it never
- * touched. The repository is origin's URL with any credential and `.git` removed, or null when
+ * touched. A digest is written `sha256:<hex>`: as a bare hex string beside a path that holds "token",
+ * "secret" or "credential", the Target's secrets gate read three of them as API keys, and the
+ * Template test's Gates step failed on its first run with the record. The repository is origin's URL with any credential and `.git` removed, or null when
  * origin is not a URL, so that a local path or a token never reaches the Target's history.
  * KIND: one-time project deployment.
  * INVARIANTS: preflight before copying; never replace existing work; preserve tracked bytes/modes.
@@ -162,7 +164,7 @@ function deployRecord(files, values) {
       dirty: git(source, 'status', '--porcelain', '--', 'template/') !== '',
     },
     values: Object.fromEntries(Object.keys(values).sort().map((name) => [name, values[name]])),
-    files: Object.fromEntries(files.map(({ file, bytes }) => [file, createHash('sha256').update(bytes).digest('hex')]).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))),
+    files: Object.fromEntries(files.map(({ file, bytes }) => [file, 'sha256:' + createHash('sha256').update(bytes).digest('hex')]).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))),
   }
   return { file: RECORD, mode: 0o644, bytes: Buffer.from(JSON.stringify(record, null, 2) + '\n') }
 }
