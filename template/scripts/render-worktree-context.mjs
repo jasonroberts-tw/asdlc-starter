@@ -5,7 +5,7 @@
  * worktree: `.worktree/CONTEXT.md`, the briefing rendered from `.harness/worktree-CONTEXT.md.tmpl`,
  * and `.worktree/ports.env`, the pair. This script is the one reader of `ports.env`: it reads every
  * sibling worktree's copy, so as not to hand out a pair already promised. A server a person starts
- * in the worktree is given `APP_PORT` as its `PORT`.
+ * in the worktree is given `APP_PORT` through whatever setting it reads for a port.
  *
  * The failures it exists to prevent. It is a separate Node file rather than more shell because of
  * the first three, each a defect the shell version had:
@@ -106,8 +106,8 @@ function hash(text) {
 }
 
 /**
- * Two adjacent free ports, reserved for the worktree. The first, APP_PORT, is the one to pass as
- * `PORT` to a server started there; the second is unused.
+ * Two adjacent free ports, reserved for the worktree. The first, APP_PORT, is the one to give a
+ * server started there, through whatever setting it reads for a port; the second is unused.
  *
  * The hash picks where to start looking; availability decides where it stops. 900 blocks of ten in
  * 20000-28990, walked in order from the hashed start, so a collision costs one step here rather
@@ -189,8 +189,8 @@ writeFileSync(join(outDir, 'CONTEXT.md'), rendered, 'utf8')
 writeFileSync(
   join(outDir, 'ports.env'),
   `# Written by scripts/render-worktree-context.mjs, the one reader of this file: it reads every\n` +
-    `# worktree's copy to keep their pairs apart. No server reads it by itself; pass\n` +
-    `# APP_PORT to one as PORT.\n` +
+    `# worktree's copy to keep their pairs apart. No server reads it by itself: source it,\n` +
+    `# then give APP_PORT to a server through whatever setting that server reads for a port.\n` +
     `APP_PORT=${ports.APP_PORT}\nSB_PORT=${ports.SB_PORT}\n`,
   'utf8',
 )
