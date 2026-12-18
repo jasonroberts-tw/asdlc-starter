@@ -130,7 +130,11 @@ The Structure step checks each of these:
    by the value of `name`. CLI entry points are rendered from the shared `.harness/` definitions,
    with paths and native formats determined by the selected integrations; the tree holds those
    outputs and their `.harness/integrations.json` ownership manifest. There are no outputs for an
-   unselected integration. Tracker creation adds `.beads/README.md` and `.beads/metadata.json`.
+   unselected integration. The tree also holds `.harness/deploy.json`, the Deploy record: the
+   Template's repository and commit, whether `template/` held uncommitted changes, the substituted
+   values, and a SHA-256 of each Template file as Deploy wrote it. The repository is the checkout's
+   origin as an `https` address with no credential, or null when origin is not a URL. The test
+   derives every other key itself. Tracker creation adds `.beads/README.md` and `.beads/metadata.json`.
    Metadata records the Dolt backend, embedded mode, project database name and a generated UUID.
    Deploy restores the substituted Template bytes after bd's incidental configuration and
    `.gitignore` edits; no edited Template file is an exception to the comparison.
