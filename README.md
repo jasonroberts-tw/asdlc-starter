@@ -84,7 +84,8 @@ queue, and a second sweep starts only when the operator asks, because a sweep th
 finds has no end. Before it pushes, the `open-pr` skill
 test-merges the branch against each open pull request that touches the same files. It then watches
 the checks, fixes a failing one a bounded number of times, waits for a person's review and the merge,
-and removes the worktree after the merge.
+and after the merge removes the worktree and brings the primary checkout's `main` up to date,
+because the next session reads its skills from there.
 
 ### Guards that hold when a prompt is forgotten
 
