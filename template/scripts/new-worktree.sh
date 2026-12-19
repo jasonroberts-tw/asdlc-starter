@@ -43,8 +43,10 @@ REPO_ROOT="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
 HARNESS_CLI="$(node "$REPO_ROOT/tools/integrations/adapters.mjs" "$REPO_ROOT")"
 export HARNESS_CLI
 WORKTREE_ROOT="${WORKTREE_ROOT:-$REPO_ROOT/.$HARNESS_CLI/worktrees}"
-LIFETIME_HOURS="${LIFETIME_HOURS:-2}"
-export LIFETIME_HOURS
+# LIFETIME_HOURS passes through only where the caller set it: the setup script prints a deadline for
+# a run that sets one, and none for a session a person directs. This script used to default it to 2,
+# which gave every session a deadline that bound none of them.
+if [ -n "${LIFETIME_HOURS:-}" ]; then export LIFETIME_HOURS; fi
 
 BRANCH="agent/${NAME}"
 WORKTREE_PATH="${WORKTREE_ROOT}/${NAME}"

@@ -61,12 +61,20 @@
  *   node scripts/setup-worktree.mjs [<issue id>-<slug>] [--no-install] [--task <ref>]
  *
  * `--task` is the reference the briefing shows, the name when it is not given. `TRUNK_BRANCH` names
- * another trunk than `main`, and `LIFETIME_HOURS` the briefing's window, as `scripts/new-worktree.sh`
- * reads them. Needs `git`, and `npm` for step 5. It prints a summary on stdout and every warning on
- * stderr. Exit 0 when the worktree is set up, 1 when it is not, with the reason.
+ * another trunk than `main`, as `scripts/new-worktree.sh` reads it. `LIFETIME_HOURS` gives the session
+ * a deadline, which the summary prints only when a run sets it: printed for every session, it
+ * passed unnoticed in each one a person directed, and a rule that binds nothing teaches a session
+ * to read past the rules beside it. Needs `git`, and `npm` for step 5.
+ *
+ * It prints a summary on stdout, of eight lines at most, and every warning on stderr. What the
+ * steps themselves print, `npm ci` above all, goes to `.worktree/setup.log`, and to stderr too when
+ * a step fails. Until 2026-12-19 it all went to the terminal, 39 lines of which 12 were the hook
+ * installer's "unchanged". A session cut that with `| tail`, and the setup guard refuses a piped
+ * setup as the worktree's first command: it was refused in 4 of 6 worktrees.
+ * Exit 0 when the worktree is set up, 1 when it is not, with the reason.
  */
 import { spawnSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 
 const TRUNK = process.env.TRUNK_BRANCH || 'main'
@@ -126,6 +134,18 @@ if (gitDir === commonDir) {
   fail('this is the primary checkout. Run it inside a worktree: the first command of a session there.')
 }
 const primary = dirname(commonDir)
+
+/** What a step printed: kept in the log, and shown too when the step failed. Answers whether it passed. */
+const LOG = join(worktree, '.worktree', 'setup.log')
+mkdirSync(dirname(LOG), { recursive: true })
+writeFileSync(LOG, '')
+function logged(step, run) {
+  const text = `${run.stdout ?? ''}${run.stderr ?? ''}`
+  appendFileSync(LOG, `--- ${step}\n${text}${text.endsWith('\n') || text === '' ? '' : '\n'}`)
+  const passed = !run.error && run.status === 0
+  if (!passed) process.stderr.write(text || `${run.error?.message ?? ''}\n`)
+  return passed
+}
 
 /* ============================================================================================= *
  * 1. The branch.
@@ -237,8 +257,8 @@ if (existsSync(tokenScript)) {
 // untracked there, so git brought none across. Its lines go to stderr, as every diagnostic here does.
 const skillSources = join(primary, 'scripts', 'skill-sources.mjs')
 if (existsSync(skillSources)) {
-  const copied = spawnSync(process.execPath, [skillSources, 'copy', worktree], { cwd: primary, env: ENV, stdio: ['ignore', 2, 2] })
-  if (copied.status !== 0) warn(`could not copy the installed skills into ${worktree}`)
+  const copied = spawnSync(process.execPath, [skillSources, 'copy', worktree], { cwd: primary, env: ENV, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+  if (!logged('the installed skills', copied)) warn(`could not copy the installed skills into ${worktree}`)
 }
 
 /* ============================================================================================= *
@@ -271,7 +291,7 @@ console.log(`branch:   ${branch}`)
 console.log(`commits:  ${commits}`)
 if (rendered.APP_PORT) {
   console.log(`ports:    ${rendered.APP_PORT} / ${rendered.SB_PORT} (reserved: the first for a server started by hand, the second unused)`)
-  console.log(`deadline: ${rendered.DEADLINE}`)
+  if (process.env.LIFETIME_HOURS) console.log(`deadline: ${rendered.DEADLINE}`)
 }
 console.log(`briefing: ${briefing}${rendered.APP_PORT ? '' : ' (already there, kept)'}`)
 
@@ -279,9 +299,9 @@ const needsPackages = existsSync(join(worktree, 'package-lock.json')) && !exists
 if (!flags.install) {
   if (needsPackages) console.log('packages: not installed. The first command there is `node scripts/setup-worktree.mjs`, which runs `npm ci`.')
 } else if (needsPackages) {
-  const npm = spawnSync('npm', ['ci'], { cwd: worktree, env: process.env, stdio: ['ignore', 2, 2], shell: process.platform === 'win32' })
-  if (npm.status !== 0) fail('`npm ci` failed (the reason is above). The rest of the setup is done: run `npm ci` again once it can reach the registry.')
-  console.log('packages: installed with `npm ci`')
+  const npm = spawnSync('npm', ['ci'], { cwd: worktree, env: process.env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, shell: process.platform === 'win32' })
+  if (!logged('npm ci', npm)) fail('`npm ci` failed (the reason is above). The rest of the setup is done: run `npm ci` again once it can reach the registry.')
+  console.log('packages: installed with `npm ci` (its output is in .worktree/setup.log)')
 } else {
   console.log('packages: nothing to install')
 }
