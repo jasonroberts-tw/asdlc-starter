@@ -270,7 +270,7 @@ console.log(`worktree: ${worktree}`)
 console.log(`branch:   ${branch}`)
 console.log(`commits:  ${commits}`)
 if (rendered.APP_PORT) {
-  console.log(`ports:    ${rendered.APP_PORT} / ${rendered.SB_PORT} (reserved: the first for a server's PORT, the second unused)`)
+  console.log(`ports:    ${rendered.APP_PORT} / ${rendered.SB_PORT} (reserved: the first for a server started by hand, the second unused)`)
   console.log(`deadline: ${rendered.DEADLINE}`)
 }
 console.log(`briefing: ${briefing}${rendered.APP_PORT ? '' : ' (already there, kept)'}`)

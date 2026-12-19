@@ -39,9 +39,12 @@ without it the gates and the emitters fail on a missing binary rather than on an
 `npm ci`, not `npm install` — `package-lock.json` is authoritative and CI installs the same way.
 Once per worktree is enough unless the lockfile changes under you in a rebase.
 
-If you find yourself wanting a port, stop: you are about to build something
-this repository deliberately does not contain. Do not edit `tasks.toml`, `package.json` or
-`.worktree/ports.env` to get something else running.
+Change a task in `tasks.toml` or a package in a manifest only where the issue or its spec asks for
+it, and add a task with the `add-task` skill. `.worktree/ports.env` holds this worktree's ports and
+is not loaded into your shell: read it, and give a server you start by hand `APP_PORT` through
+whatever setting it reads. A test that starts its own server takes any free port. Never edit that
+file, since the allocator reads every worktree's copy; two worktrees set up at the same moment can
+still be handed one pair.
 
 ## Finishing
 
