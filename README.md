@@ -41,10 +41,17 @@ transcript. A reviewer who reads the implementer's reasoning inherits its blind 
 checks traceability, contracts, protected tests, fitness functions, and a mutation score of at
 least 80%. It marks each gap blocking or minor. Only a blocking gap earns another review, and
 after a set number of reviews the session stops and hands the open gaps to the operator. Without
-that bound, a review loop spends its late rounds on wording and never ends. The operator decides
-each gap the session may not fix itself. Before a branch is pushed, the
-`adversarial-verifier` agent tries to falsify each claim in the branch by re-deriving it from
-source. `AGENTS.md` also makes every agent re-derive any figure it states and cite where it came
+that bound, a review loop spends its late rounds on wording and never ends. A statement that is
+false is blocking, because an agent acts on what it reads. A minor gap in code or a test is fixed
+with no further review. A minor gap in wording is listed in the pull request and left, because its
+fix is new wording that nobody reviews. A gap outside the issue's scope is filed at once, or noted
+on the issue that already carries it.
+
+The `adversarial-verifier` agent tries to falsify each claim in a document by re-deriving it from
+source. It reads a feature's intent before Gate 1 and its design before Gate 2, so the operator
+confirms what a reviewer has already read, and a review cannot undo a gate after the fact. One
+change gets one reviewer: the verifier reads a pull request only when no other review has read
+the change. `AGENTS.md` also makes every agent re-derive any figure it states and cite where it came
 from, because a count taken from memory or an issue title is often stale.
 
 ### Skills for diagnosis and adoption

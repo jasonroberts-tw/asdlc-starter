@@ -76,7 +76,7 @@ Before it opens, the `work` skill § 6 reviews your branch once for each issue t
 and each issue's reviews count against `reviewMaxRounds` on their own. A lane fixes only the gaps
 § 6 has it fix. An issue that reaches the bound with a blocking gap open goes to the operator, who
 decides whether the pull request carries it.
-Once `open-pr` reports the merge, close each issue the lanes carried as the
+Name that review to `open-pr`. Once it reports the merge, close each issue the lanes carried as the
 `work` skill says.
 
 ## 7. Report one table

@@ -5,11 +5,12 @@ description: Open a pull request from an agent branch and see it through to its 
 
 # Open a pull request
 
-A caller brings three things:
+A caller brings four things:
 
 - **the branch**, `agent/<name>`, checked out in the session's worktree;
 - **the issues it carries**, by id, or none;
-- **the body**, in a file under `.scratch/`, holding what the caller says it holds.
+- **the body**, in a file under `.scratch/`, holding what the caller says it holds;
+- **the review that read this change**, by its agent's name, or none.
 
 This skill does the rest, through step 7. What follows is the caller's.
 
@@ -29,8 +30,9 @@ A shared file is not a conflict; a conflict this reports is.
 
 ## 3. Pre-push review
 
-Hand off the work item and worktree path to the `adversarial-verifier` agent and wait for it's report
-If problems are identified, fix them    
+Only when the caller names no review, since a second reviewer repeats the first: hand the
+`adversarial-verifier` agent the body and the diff range `origin/main...HEAD`, and act on its report
+as the `work` skill § 6 says.
 
 ## 4. Push and open it
 

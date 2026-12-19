@@ -1,6 +1,6 @@
 ---
 name: work
-description: Work one or more issues from the task store end to end - verify the premise, claim, implement on the issue's track (a story test-first against its protected tests, a defect from a failing test, a small change from a green suite), review in a fresh context and validate. Use when asked to work, pick up or finish an issue. Specify 'via-pr' to automatically create a PR when work is complete; specify 'via-merge' to automatically merge to local main when work is complete
+description: Work one or more issues from the task store end to end - verify the premise, claim, implement on the issue's track (a story test-first against its protected tests, a defect from a failing test, a small change from a green suite), review in a fresh context and validate. Use when asked to work, pick up or finish an issue. It ends in a pull request; say 'via-merge' to merge to local main and push nothing instead
 ---
 
 # Work an issue with beads
@@ -123,9 +123,15 @@ Each gap it reports carries a severity, which decides what happens next:
 
 - **Blocking, in the issue's scope.** Fix it, run the gates, and review again. Pass the re-review
   the earlier report and the range of the fixes.
-- **Minor, in the issue's scope.** Fix it in the same pass and run the gates. It earns no review of
-  its own, because a round spent on wording finds more wording.
-- **Outside the issue's scope.** It goes to the operator, who decides it.
+- **Minor, in code or a test.** Fix it in the same pass and run the gates. It earns no review of
+  its own, because a round spent on small fixes finds more of them.
+- **Minor, in wording.** List it in the pull request's body, or with `via-merge` in the close
+  reason, and leave it: its fix is new wording no review reads.
+- **Outside the issue's scope.** Note it on the issue that already carries it (`bd search`), or
+  file it at once as § 4 says. Tell the operator which.
+
+Other skills act on the `adversarial-verifier` agent's report by this section: a claim it refutes
+or finds stale is blocking, and one it cannot verify is minor wording.
 
 Stop after `reviewMaxRounds` reviews (`policy/agent-workflows.json`), the first included. When a
 blocking gap is open then, make no further fix: give the operator each open gap with its evidence
@@ -134,11 +140,13 @@ the wrong design or scope, which is the operator's call. MUST NOT decide on your
 acceptable, and MUST NOT lower a gap's severity. In an autonomous session, a gap that waits on the
 operator goes into a note on the issue, and the issue stays open.
 
-## 7. Integrating with main
+## 7. Integrate with main
 
-If `via-pr` use `open-pr` skill and wait for it to finish
-If `via-merge` merge to local main. Don't push to remote main
-If neither ask the operator what they want
+- **`via-pr`, or no route named.** Use the `open-pr` skill, naming the `spec-reviewer` as the
+  review that read this change, and wait for it.
+- **`via-merge`**, in the operator's own words only. Merge to local `main` and push nothing. Tell
+  the operator that `main` is ahead of origin, so no new worktree holds this work until a pull
+  request carries it.
 
 ## 8. Close with a reason
 
