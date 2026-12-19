@@ -59,7 +59,9 @@ export function compareTrees(expected, actual, ref) {
 export async function checkStructure(source, valuesFile, origin, alice, fixtures) {
   const expected = mkdtempSync(join(tmpdir(), 'template-expected-'))
   try {
-    const values = { trackerRemote: git(alice, ['remote', 'get-url', 'origin']).trim(), ...JSON.parse(readFileSync(valuesFile)) }
+    // Deploy gives an https origin the `git+` prefix the Tracker's tool would otherwise add at its first bootstrap.
+    const aliceOrigin = git(alice, ['remote', 'get-url', 'origin']).trim()
+    const values = { trackerRemote: /^https?:\/\//.test(aliceOrigin) ? 'git+' + aliceOrigin : aliceOrigin, ...JSON.parse(readFileSync(valuesFile)) }
     const entries = git(source, ['ls-files', '--stage', '-z', '--', 'template/']).split('\0').filter(Boolean)
     if (!entries.length) throw new Error('no tracked Template files')
     const digests = []
