@@ -38,8 +38,9 @@ Each story MUST fit in one session, and MUST state:
 Stories that expect to change the same module or path MUST NOT run in parallel, because one story's
 merge rewrites what the other builds on. Give each such pair a dependency, so `bd ready` never offers
 both at once. Stories with no such dependency can run in parallel. `protectedTestsFile`
-(`policy/delivery.json`) is no such path, since every story appends a line to it. A rebase conflict
-there keeps each line a side added and drops each line a side deleted.
+(`policy/delivery.json`) is no such path: every story adds a line to it, in path order, so two stories'
+lines seldom meet. A rebase conflict there keeps each line a side added and drops each line a side
+deleted.
 
 ## 4. Check traceability
 
