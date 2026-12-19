@@ -13,7 +13,9 @@
  *   1. a line of HEAD's list that is not `<path> <issue id>`;
  *   2. a path HEAD's list names that HEAD does not hold: a test deleted, moved or mistyped;
  *   3. a test `origin/main` lists, still listed at HEAD for the same issue, whose content at HEAD
- *      is not `origin/main`'s: a protected test changed on this branch.
+ *      is not `origin/main`'s: a protected test changed on this branch;
+ *   4. a line of HEAD's list whose path sorts before a path above it. The list is kept in path
+ *      order, by code unit, which is how `LC_ALL=C sort` orders plain paths.
  *
  * WHAT IT REPORTS AND DOES NOT REFUSE.
  *
@@ -33,6 +35,12 @@
  * one. In a Target, the reviewer answered this question with a loop of git commands over the list,
  * and Claude Code's worktree isolation refused that loop again and again (the worktree briefing
  * says which forms it refuses). `mise run protected-tests:check` is one plain command.
+ * No incident yet for rule 4 either. Every story adds a line to the list, and while each appended
+ * its line, two stories worked at once both changed the list's last lines, so the second one's
+ * rebase was bound to conflict in a file this gate holds. Lines added in path order land at
+ * different places unless their paths sort next to each other. A `merge=union` attribute was tried
+ * in its place and dropped: it brought back a line the operator had deleted, when a story had
+ * appended a line after it.
  *
  * WHAT IT DOES NOT DO. It does not check that the suite runs a listed test: each project names its
  * own runner, so a glob that skips a test file gets past it. It does not read a helper or a fixture
@@ -58,18 +66,30 @@ import { readPolicy } from '../tools/lib/policy.ts'
 const ROOT_ENV = 'PROTECTED_TESTS_ROOT'
 const TRUNK = 'origin/main'
 
-/** A list's text as its entries and its malformed lines. A line is `<path> <issue id>`; `#` opens a comment. */
+/**
+ * A list's text as its entries, its malformed lines, and the lines out of path order. A line is
+ * `<path> <issue id>`; `#` opens a comment. A line is out of order when its path sorts before the
+ * greatest path above it, so each line named is one to move, and a line below it is judged against
+ * the same greatest path, not against the misplaced one.
+ */
 export function parseList(text) {
   const entries = new Map()
   const malformed = []
+  const outOfOrder = []
+  let greatest = null
   for (const [index, raw] of (text ?? '').split(/\r?\n/).entries()) {
     const line = raw.trim()
     if (line === '' || line.startsWith('#')) continue
     const fields = line.split(/\s+/)
-    if (fields.length !== 2) malformed.push({ number: index + 1, line })
-    else entries.set(fields[0], fields[1])
+    if (fields.length !== 2) {
+      malformed.push({ number: index + 1, line })
+      continue
+    }
+    if (greatest !== null && fields[0] < greatest) outOfOrder.push({ number: index + 1, path: fields[0], above: greatest })
+    else greatest = fields[0]
+    entries.set(fields[0], fields[1])
   }
-  return { entries, malformed }
+  return { entries, malformed, outOfOrder }
 }
 
 /**
@@ -81,6 +101,9 @@ export function judge({ head, trunk, headFiles, trunkFiles }) {
   const rows = []
   for (const { number, line } of head.malformed) {
     refusals.push(`line ${number} of the list is not \`<path> <issue id>\`: ${JSON.stringify(line)}`)
+  }
+  for (const { number, path, above } of head.outOfOrder ?? []) {
+    refusals.push(`line ${number} of the list is out of path order: ${path} sorts before ${above}, which is above it. A line goes at its place in path order, as \`LC_ALL=C sort\` gives it, and not at the end, so that the lines two stories add seldom meet in a rebase`)
   }
   const merged = trunk?.entries ?? new Map()
   for (const [path, issue] of head.entries) {
@@ -231,7 +254,7 @@ function selftest() {
       lifted.status === 0 && lifted.out.includes(`lifted      tests/a.test.mjs demo-1 (its line left the list in ${lift} by An Operator <an.operator@example.invalid>)`),
       said(lifted),
     )
-    write(LIST, '# protected tests\ntests/b.test.mjs demo-2\ntests/a.test.mjs demo-9\n')
+    write(LIST, '# protected tests\ntests/a.test.mjs demo-9\ntests/b.test.mjs demo-2\n')
     commit('list a again, for the issue that changed it')
     const anew = gate()
     check(
@@ -247,7 +270,7 @@ function selftest() {
     check('a listed test that was moved is refused as missing', moved.status === 1 && moved.err.includes('tests/b.test.mjs (demo-2) is listed, and HEAD holds no such file'), said(moved))
     git('reset', '-q', '--hard', base)
 
-    write(LIST, '# protected tests\ntests/a.test.mjs demo-1\ntests/b.test.mjs demo-2\nTests/A.test.mjs demo-4\n')
+    write(LIST, '# protected tests\nTests/A.test.mjs demo-4\ntests/a.test.mjs demo-1\ntests/b.test.mjs demo-2\n')
     commit('a line in another case than the file')
     const cased = gate()
     check('a line that names a file in another case is refused as missing', cased.status === 1 && cased.err.includes('Tests/A.test.mjs (demo-4) is listed, and HEAD holds no such file'), said(cased))
@@ -260,6 +283,31 @@ function selftest() {
       'a line with one field, and one with three, are refused by their line numbers',
       malformed.status === 1 && malformed.err.includes('line 4 of the list is not `<path> <issue id>`') && malformed.err.includes('line 5 of the list is not `<path> <issue id>`'),
       said(malformed),
+    )
+    git('reset', '-q', '--hard', base)
+
+    write('tests/aa.test.mjs', 'test aa\n')
+    write(LIST, '# protected tests\ntests/a.test.mjs demo-1\ntests/b.test.mjs demo-2\ntests/aa.test.mjs demo-6\n')
+    commit('a line appended where its path does not sort')
+    const appended = gate()
+    check(
+      'a line added at the end, whose path sorts before one above it, is refused by its line number',
+      appended.status === 1 && appended.err.includes('line 4 of the list is out of path order: tests/aa.test.mjs sorts before tests/b.test.mjs, which is above it'),
+      said(appended),
+    )
+    write(LIST, '# protected tests\ntests/a.test.mjs demo-1\ntests/aa.test.mjs demo-6\n\n# a comment between lines\ntests/b.test.mjs demo-2\n')
+    commit('the same line at its place')
+    const placed = gate()
+    check('control: the same line at its place in path order passes, across a blank line and a comment', placed.status === 0 && placed.out.includes('listed here tests/aa.test.mjs demo-6'), said(placed))
+    git('reset', '-q', '--hard', base)
+
+    write(LIST, '# protected tests\ntests/b.test.mjs demo-2\ntests/a.test.mjs demo-1\ntests/b.test.mjs demo-2\n')
+    commit('one line misplaced, and a line below it that is in order')
+    const oneMisplaced = gate()
+    check(
+      'only the misplaced line is refused: a line below it is judged against the greatest path above',
+      oneMisplaced.status === 1 && oneMisplaced.err.includes('line 3 of the list is out of path order') && !oneMisplaced.err.includes('line 4 of the list'),
+      said(oneMisplaced),
     )
     git('reset', '-q', '--hard', base)
 
