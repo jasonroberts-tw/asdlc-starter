@@ -48,6 +48,9 @@ In an existing codebase, read its architecture documentation, its conventions an
 `specDirectory` (`policy/delivery.json`) before Design, or before the first change on the other
 tracks. New work follows existing conventions unless a decision record explains the departure.
 
+Product code lives in a directory of its own, with its own manifest and lockfile: those at the
+repository's root are the harness's, and an update of the harness rewrites them.
+
 No implementation code for a feature is written before the operator approves its spec at Gate 2
 (the `design` skill), because code built on an unapproved design is rebuilt when the design moves.
 Approval is the spec on `origin/main` saying `Design approved`. Until then,
@@ -131,14 +134,16 @@ Decisions are recorded in markdown files and stored in `docs/decisions`
 The `should-i-adopt` skill is the current primary method for adopting a decision,
 which defines the format of the decision record. The `design` skill writes a feature's decision
 records there too, in the same format, and the feature's spec links them.
+The project's glossary is `docs/glossary.md`. These places win over any an installed skill names.
 
 ## Every directory and document says what it is, and who wins
 
-A directory that holds more than one file of one kind has a `README.md`: a bolded one-sentence
+A directory of the harness that holds more than one file of one kind has a `README.md`: a bolded one-sentence
 thesis of the directory's role, then a table with one row per file saying what it is or, for a
-gate, what it refuses. The row lands in the same change as the file. Every dated document opens with a `**Written:**`
+gate, what it refuses. The row lands in the same change as the file. A product directory follows the product's own conventions. Every dated document opens with a `**Written:**`
 line and, once something amends it, a `**Status:**` line naming what did; it stays true about its
-date and is superseded rather than refreshed. Every document that can
+date and is superseded rather than refreshed. A feature's spec is the exception: it changes in
+place with the operator's approval, and its `**Status:**` line names each change. Every document that can
 disagree with another says, in one sentence, which wins.
 
 ## Three kinds of file, and never a fourth
@@ -177,13 +182,17 @@ The same checks run at four latencies, and a slower tier never trusts a faster o
 | `.github/workflows/verify.yml` | minutes | every gate, binding on every pull request and every push to `main` |
 
 Where a check runs is decided by what it reads. A check that reads only committed files is a
-pre-push job **and** a `.github/workflows/verify.yml` step, even one that talks over loopback to a server it starts from them. 
+pre-push job **and** a `.github/workflows/verify.yml` step, even one that talks over loopback to a server it starts from them.
+The exception is a check slower than `prePushJobMaxSeconds` (`policy/agent-workflows.json`), such as
+a browser suite: a `verify.yml` step and a task run by hand, never a pre-push job, since a push that
+waits minutes is one a session learns to avoid. 
 A legitimately absent input skips clean and prints why; a tool that is found and then fails is a
 failure, never a skip.
 
 ## Standing rules for prompts and gates
 
-Each of these holds from the first file it applies to, and for every one after it.
+Each of these holds from the first file it applies to, and for every one after it. They bind the
+harness's files, not the product's.
 - **A rule in a prompt states the failure it prevents in one clause, and carries no incident.** In
   `AGENTS.md`, a skill or an agent, the dated incident behind a rule goes in the description of the
   pull request that adds or changes the rule, because every session loads the prompt and only the reader who edits the rule needs the incident. That reader finds it from the prompt:

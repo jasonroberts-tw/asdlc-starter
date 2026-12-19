@@ -15,7 +15,9 @@ Without that, run the `design` skill.
 In a new codebase, the first feature's story 0 is a walking skeleton. It holds a reproducible
 container build, a CI pipeline that runs the test suite, the first end-to-end path through trivial
 behaviour, and deployment when a deployment target is in scope. The skeleton wires the product's
-suite into `mise run gates` with the `add-task` skill, so every later story's gates run it. Where
+suite in with the `add-task` skill as a task, a pre-push job and a `.github/workflows/verify.yml`
+step, or as the task and the step alone where `AGENTS.md` § The gate ladder keeps the suite out of
+pre-push. Every later story's gates and CI then run it. Where
 the stack has a tool that checks module dependencies, the skeleton adds it to the gates too, so a
 cycle between modules fails the build. Every other story depends on the skeleton.
 
@@ -35,7 +37,9 @@ Each story MUST fit in one session, and MUST state:
 
 Stories that expect to change the same module or path MUST NOT run in parallel, because one story's
 merge rewrites what the other builds on. Give each such pair a dependency, so `bd ready` never offers
-both at once. Stories with no such dependency can run in parallel.
+both at once. Stories with no such dependency can run in parallel. `protectedTestsFile`
+(`policy/delivery.json`) is no such path, since every story appends a line to it. A rebase conflict
+there keeps each line a side added and drops each line a side deleted.
 
 ## 4. Check traceability
 
@@ -46,8 +50,8 @@ the spec changed goes to the operator, as the `design` skill § 8 says.
 ## 5. File the stories
 
 In one tracker bracket (`.beads/PRIME.md`), file each story as a `task` (`issueTypes` in
-`policy/vocabulary.json`) under the feature with `--parent`. Its body holds step 2's fields, and each
-dependency goes in `--deps`. Show the operator the plan as one table, with a row per story: its
+`policy/vocabulary.json`) under the feature with `--parent`. Its body holds step 2's fields under the headings that row lists
+(`sections`), which `bd create` warns without, and each dependency goes in `--deps`. Show the operator the plan as one table, with a row per story: its
 criteria or enabler, protected tests, paths and dependencies. Then run
 `node scripts/check-trace.mjs <feature id> --plan`, and fix each gap it reports. The operator MAY
 review the plan before work starts.
