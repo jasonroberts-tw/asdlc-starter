@@ -64,6 +64,8 @@ jobs:
         run: mise run skills:selftest
       - name: the doctor, negative-tested over a scratch checkout
         run: mise run doctor:selftest
+      - name: the check for a file still as Deploy wrote it, negative-tested over scratch repositories
+        run: mise run template:origin:selftest
       - name: bootstrap, negative-tested over stub tools
         run: mise run bootstrap:selftest
       - name: no commit reachable from HEAD holds a secret

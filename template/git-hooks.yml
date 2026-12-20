@@ -164,6 +164,12 @@ pre-push:
         - 'scripts/hooks/_shared.mjs'
         - 'tasks.toml'
       run: mise run doctor:selftest
+    - name: template-origin-selftest
+      glob:
+        - 'scripts/template-origin.mjs'
+        - 'scripts/hooks/_shared.mjs'
+        - 'tasks.toml'
+      run: mise run template:origin:selftest
     - name: bootstrap-selftest
       glob:
         - 'scripts/bootstrap.mjs'
