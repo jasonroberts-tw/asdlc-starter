@@ -212,7 +212,10 @@ refuses, because the Target's first pull request would fail the same gate. Repai
 lockfile then, or pass `--skip-deps-check` to Deploy it as it is. Add
 `--integrations codex`, `--integrations copilot`, `--integrations opencode` or a list such as
 `--integrations claude,copilot`
-to select the integrations; Claude is the default. See [Deploy's contract](plans/template-test-plan.md#what-the-template-test-requires-of-deploy)
+to select the integrations; Claude is the default. To bring a Target to a newer Template later,
+run `node scripts/update.mjs ../target`: it merges each Template file with the Target's own copy
+on a new branch there, and leaves any conflict for a person
+([scripts/README.md](scripts/README.md#update)). See [Deploy's contract](plans/template-test-plan.md#what-the-template-test-requires-of-deploy)
 for the values file and [implementation notes](plans/deploy-plan.md) for failure handling.
 
 Run the complete container test or its credential-free negative controls with PowerShell:
