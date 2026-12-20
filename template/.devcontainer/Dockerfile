@@ -174,5 +174,24 @@ ENV GIT_CONFIG_COUNT=2 \
 # rebuild the toolchain each time. A change reaches a container once it is rebuilt.
 COPY policy/tool-settings.json /usr/local/share/workspace-entrypoint/tool-settings.json
 
+# --- the product's own system packages -------------------------------------------------------------
+# The Debian packages a project's product needs in the image, which `devcontainerSystemPackages` in
+# `policy/product-setup.json` lists: a browser's libraries, say. The product's own install is a task,
+# `product:install`, which Bootstrap runs in the clone as `vscode`, and that user cannot install a
+# system package; a root layer can. Until 2026-12-20 a project that needed one edited this file. A
+# value that is not a package name, with an optional `=version`, fails the build with jq's message,
+# so a policy value never reaches the shell as anything else. Last, and after the record above, for
+# the same reason: a change to the list rebuilds this layer alone. The doctor, in the container,
+# warns of a listed package the image lacks.
+COPY policy/product-setup.json /usr/local/share/workspace-entrypoint/product-setup.json
+USER root
+RUN packages="$(jq -r '(.devcontainerSystemPackages // []) | if all(.[]; type == "string" and test("^[a-z0-9][a-z0-9+.-]+(=[A-Za-z0-9.+~:-]+)?$")) then join(" ") else error("devcontainerSystemPackages in policy/product-setup.json holds a value that is not a Debian package name") end' /usr/local/share/workspace-entrypoint/product-setup.json)" \
+    && if [ -n "$packages" ]; then \
+        apt-get update \
+        && apt-get install -y --no-install-recommends $packages \
+        && rm -rf /var/lib/apt/lists/*; \
+    fi
+USER vscode
+
 ENTRYPOINT ["/usr/local/bin/workspace-entrypoint"]
 CMD ["sleep", "infinity"]

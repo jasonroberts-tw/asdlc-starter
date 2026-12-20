@@ -7,6 +7,7 @@
 # `gh` and `git-credential-github-app` are the wrappers through which the image's `gh` and `git`
 # act as the agents' GitHub App. `policy/tool-settings.json` names
 # the repository the entrypoint clones into the workspace's volume at the first start.
+# `policy/product-setup.json` lists the system packages the image installs for the product.
 *
 !mise.toml
 !mise.lock
@@ -14,3 +15,4 @@
 !.devcontainer/gh
 !.devcontainer/git-credential-github-app
 !policy/tool-settings.json
+!policy/product-setup.json
