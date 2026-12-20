@@ -84,10 +84,20 @@ run = "node scripts/check-deps.mjs --selftest"
 
 ["gates"]
 description = '''
-The forced full pre-push suite, run through `git hook run` with the branch's push line, so it sees a
-real push's environment and input. It refuses a clone whose hooks are not installed, and a Git older
-than 2.54.0, rather than report a clean run that ran nothing.'''
+The pre-push suite, run through `git hook run` with the branch's push line, so it sees a real push's
+environment and input. It runs the jobs whose globs match a file the branch changed since its merge
+base with origin/main, or one the working tree changed or added since HEAD, and names the jobs it
+skipped; each job's whole output is in `.scratch/git-hooks/pre-push/`. It refuses a clone whose
+hooks are not installed, and a Git older than 2.54.0, rather than report a clean run that ran
+nothing. `gates:all` runs every job.'''
 run = "node scripts/git-hooks.mjs --gates"
+
+["gates:all"]
+description = '''
+The pre-push suite as `gates` runs it, forced: every job, whatever its glob. It is the reading of a
+tree before work starts on it and of a whole feature, where no changed file says which jobs
+matter.'''
+run = "node scripts/git-hooks.mjs --gates --all"
 
 ["gh-as-app:selftest"]
 description = '''

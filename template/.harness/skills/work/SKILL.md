@@ -69,7 +69,7 @@ story, a `bug` is a defect, a `chore` is a small change, and a `task` with no fe
 task.
 
 - **Story.** The feature's spec on `origin/main` says `Design approved`; without that, stop. In an
-  existing codebase, `mise run gates` is green before the feature's first story; if it is not,
+  existing codebase, `mise run gates:all` is green before the feature's first story; if it is not,
   report and wait. When the story's protected tests do not exist yet, write them from the spec's test
   plan, list each in `protectedTestsFile` (`policy/delivery.json`) as `<path> <issue id>`, at its place in
   path order, and commit
@@ -82,7 +82,7 @@ task.
   it in `protectedTestsFile` in that commit unless it is a selftest of the harness. Then fix the code until the test passes. A fix that needs a contract, a criterion or the
   spec changed stops here. With the operator's confirmation, it becomes feature-track work that
   enters at the `refine` or `design` skill.
-- **Small change.** `mise run gates` is green before anything changes; if it is not, stop and report.
+- **Small change.** `mise run gates:all` is green before anything changes; if it is not, stop and report.
   Then make the change.
 - **Harness task.** A `task` with no feature above it, and no `asset:product` label, is worked as
   written: its acceptance criteria stand in for a spec. A `task` with no feature that carries

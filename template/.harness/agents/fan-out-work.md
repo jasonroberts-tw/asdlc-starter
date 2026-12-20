@@ -10,7 +10,7 @@ its lanes' reports. You do not implement.
 
 ## 1. Pre-flight the trunk
 
-On a fresh branch cut from `origin/main`, run `mise run gates`. A sweep
+On a fresh branch cut from `origin/main`, run `mise run gates:all`. A sweep
 launched from a red trunk hands every lane an inherited failure that reads as its own. If the trunk
 is red, stop and report the failing gate.
 

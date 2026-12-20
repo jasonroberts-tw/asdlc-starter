@@ -16,7 +16,7 @@ on it: where a row here and a header disagree, the header wins and the row is co
 | `check-trace.mjs` | One feature's traceability: a criterion no story, test plan entry or tracked test names, and a story that cites no criterion and names no enabler. |
 | `doctor.mjs` | Probes this machine's setup and changes nothing, one line per probe, each warn and fail naming its fix. |
 | `gh-as-app.mjs` | Opens a pull request as the agents' GitHub App from the host, so a person can approve it: runs `gh pr create` with the App's token, and no other `gh` command. |
-| `git-hooks.mjs` | The git hook runner: runs each event's jobs from `git-hooks.yml`, installs the hooks, and runs `mise run gates`. It also installs the ref hook that makes Git refuse a write to `main` or `release` from a linked worktree, and refuses a push to either from one. |
+| `git-hooks.mjs` | The git hook runner: runs each event's jobs from `git-hooks.yml`, installs the hooks, and runs `mise run gates` (the jobs a change touches) and `mise run gates:all` (every job). It keeps each job's whole output under `.scratch/git-hooks/`. It also installs the ref hook that makes Git refuse a write to `main` or `release` from a linked worktree, and refuses a push to either from one. |
 | `github-app-token.mjs` | Mints the agents' GitHub App token for `git` and `gh` in the dev container and for `gh-as-app.mjs` on the host, and hands it out. |
 | `hooks/` | The in-session hooks: the guards the CLI runs, and their selftest. |
 | `new-worktree.sh` | Makes one worktree per agent task for a CLI with no worktree tool: a branch off `origin/main`, added locked, then set up by `setup-worktree.mjs`. |
