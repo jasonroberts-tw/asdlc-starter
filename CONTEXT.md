@@ -22,6 +22,14 @@ _Avoid_: bootstrap, install, scaffold, instantiate
 Setting up one machine to work in an existing Target project; repeated on every machine.
 _Avoid_: deploy, setup, provision
 
+**Update**:
+Bringing a Target project's harness to a newer Template, by merging each Template file with the Target's own copy on a new branch; repeated whenever the Template moves.
+_Avoid_: redeploy, upgrade, sync
+
+**Deploy record**:
+The file Deploy writes into a Target project, `.harness/deploy.json`, that names the Template commit the Target came from and the values Deploy substituted; an Update reads it and rewrites it.
+_Avoid_: manifest, lockfile, provenance file
+
 **Tracker**:
 A Target project's beads issue database, shared through origin; Deploy creates it and Bootstrap hydrates it.
 _Avoid_: task store, issue database, beads DB

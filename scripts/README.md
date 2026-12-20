@@ -1,4 +1,4 @@
-**These scripts deploy the tracked Template and test Deploy's public CLI contract.**
+**These scripts deploy the tracked Template, update a Target project to a newer one, and test both commands' public CLI contracts.**
 
 The acceptance criteria in [the Template test plan](../plans/template-test-plan.md) win if these
 instructions disagree; [the Deploy plan](../plans/deploy-plan.md) explains implementation choices.
@@ -8,6 +8,8 @@ instructions disagree; [the Deploy plan](../plans/deploy-plan.md) explains imple
 | `README.md` | Commands and requirements for these scripts |
 | `deploy.mjs` | Checks the Template's dependencies, substitutes values, renders selected integrations, creates and publishes the Tracker and initial commit |
 | `deploy.selftest.mjs` | Exercises successful deployments, tracked bytes/modes, selected integrations, and refusals in scratch repositories |
+| `update.mjs` | Updates a Target to this checkout's Template on a new branch there: a three-way merge of each file from the Deploy record's commit, the new Template and the Target's own copy |
+| `update.selftest.mjs` | Exercises an update's takes, merges, keeps, conflicts, values and refusals, over a scratch Template repository and a scratch Target |
 | `advisory-expiry.mjs` | Refuses while an accepted advisory in the Template's `osv-scanner.toml` is 21 days or fewer from its `ignoreUntil` date; the Template's daily job runs it |
 | `advisory-expiry.selftest.mjs` | Exercises that check's window, its pairing of dates with ids, and the files it reads, in scratch repositories |
 
@@ -43,11 +45,49 @@ Stage new Template files before deploying. Deploy preserves existing work by ref
 targets and origins. Validation failures leave the target untouched; failures after writing can
 leave files or a published commit for inspection. Use a new empty target for another attempt.
 
-Run the selftest with the pinned toolchain:
+## Update
+
+Run an Update from a checkout of this repository that holds both the commit the Target came from
+and the Template to move it to, with `template/` committed:
+
+```sh
+node scripts/update.mjs [--values more-values.json] [--skip-deps-check] ../target
+```
+
+The Target must have no uncommitted changes. The Update reads the Target's Deploy record,
+`.harness/deploy.json`, and for each Template file compares three versions: the Template at the
+recorded commit, this checkout's Template, and the Target's own file.
+
+| The Template | The Target | What the Update does |
+|---|---|---|
+| did not change the file | anything | leaves the Target's file as it is |
+| changed it | did not change it | writes the new file, or removes it |
+| changed it | changed it | merges the three with `git merge-file` |
+| removed it, or changed it | changed it, or removed it | reports a conflict |
+
+It works on a new branch in the Target, `harness-update-<commit>`, cut from the branch that is
+checked out. With no conflict it renders the integrations again, rewrites the Deploy record and
+commits, and exits 0. With a conflict it commits nothing, leaves Git's conflict markers in each
+conflicted file, names each one, and exits 2. It never pushes: push the branch and open a pull
+request, so that the Target's own gates read the result.
+
+`--values` adds or replaces values, for a newer Template that names a placeholder the record does
+not hold. A Target Deployed before the record existed has none, so give its Template commit and
+every value its Deploy was given:
+
+```sh
+node scripts/update.mjs --base <commit> --values values.json ../target
+```
+
+The right `--base` is the commit whose Template, filled with those values, equals the Target's
+first commit. A wrong one shows as conflicts in files the Target never changed.
+
+Run the selftests with the pinned toolchain:
 
 ```sh
 cd template
 mise exec -- node --test ../scripts/deploy.selftest.mjs
+mise exec -- node --test ../scripts/update.selftest.mjs
 ```
 
 The tests create local disposable Git and embedded Tracker repositories. They need no npm

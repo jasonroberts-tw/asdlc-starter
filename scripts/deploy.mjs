@@ -199,6 +199,10 @@ function stageFiles(target, files) {
   }
 }
 
+// What `scripts/update.mjs` shares with Deploy, so that an update reads, fills, records and stages
+// the Template's files exactly as the Deploy before it did.
+export { APP_VALUES, RECORD, checkTemplateDependencies, command, deployRecord, fill, git, source, stageFiles, templateFiles, writeFiles }
+
 // By real path, so that the selftest can import `trackerRemoteOf` without starting a Deploy, and a
 // run through a symlinked checkout still Deploys.
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) try {
