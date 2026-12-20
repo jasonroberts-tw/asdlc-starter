@@ -51,8 +51,8 @@ in the same change among them, are `AGENTS.md` § The script suffix contract.
 Then wire it: a job in `git-hooks.yml` under `pre-push`, a step in `.github/workflows/verify.yml`,
 or both. The job is `run: mise run <name>`, plus a `glob` listing every file whose change can
 alter its verdict, re-derived from what the script reads and imports.  
-When in doubt, make it wider: a too-narrow glob is a gate that silently stops
-running on a real push, and `mise run gates` runs every job regardless.
+When in doubt, make it wider: a too-narrow glob silently stops a gate on a real push,
+and only `mise run gates:all` runs every job regardless.
 
 ## 5. Write its description
 
@@ -88,8 +88,8 @@ mise run <new-task>
 mise run gates
 ```
 
-Confirm your job actually fired rather than silently matching nothing: check that its name appears
-in the run's output. A job that never fires is worse than no job, because you will now defend the
+Confirm your job actually fired: its line in the run's
+output reads `ok`, and the skipped list does not name it. A job that never fires is worse than no job, because you will now defend the
 green result.
 
 One at a time, delete each refusal or check the script makes, rerun its selftest and restore it:

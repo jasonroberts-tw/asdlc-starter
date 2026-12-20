@@ -27,7 +27,7 @@ Run every check that the scope the parent passed names:
    in each commit the report says changed it, and a change that weakens it is a gap. A defect's
    reproducing test was committed before its fix. No harness selftest is listed.
 4. **Tests** (every scope). The full suite is green in the output the parent passed; rerun
-   `mise run gates` when that output is missing or older than the head. A feature adds every fitness
+   `mise run gates:all` when that output is missing or older than the head. A feature adds every fitness
    function, and the mutation score of the unit and functional tests on the changed code, with the
    tool the spec names, against `mutationMinScore` (`policy/delivery.json`).
 5. **No behaviour change** (small change only). No observable behaviour, contract or NFR target

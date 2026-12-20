@@ -14,7 +14,11 @@
  * (`path.matchesGlob`, under which `*` stops at `/`), or when the run is forced. It prints one line
  * per job, the jobs it skipped and why, and a total; a failing job also prints the last
  * `gitHooksFailedOutputBytes` (in `policy/tool-settings.json`) of its output and the path of
- * a file holding all of it.
+ * a file holding all of it. Every job's whole output, passing or failing, is kept in
+ * `.scratch/git-hooks/<event>/<job>.log` in the checkout, replaced at that event's next run. Until
+ * 2026-12-20 a failing job's file sat in the system's temporary directory, which a session held to
+ * its worktree may not read, so sessions in two Targets reran the gates with a redirect to get the
+ * output, a form their CLI's isolation refuses.
  *
  * THE FAILURE IT EXISTS TO PREVENT. lefthook ran these jobs until this runner replaced it, and
  * this is what that cost:
@@ -77,14 +81,22 @@
  *
  * INVOCATION.
  *   node scripts/git-hooks.mjs <event> [git's arguments]   what each `hook.asdlc-<event>.command` runs
- *   mise run gates           (--gates) the pre-push suite through `git hook run --to-stdin`, forced, with
- *                           the branch's push line, so it sees a real push's environment and input
+ *   mise run gates           (--gates) the pre-push suite through `git hook run --to-stdin`, with the
+ *                           branch's push line, so it sees a real push's environment and input. It
+ *                           runs the jobs whose globs match a file the branch changed since its
+ *                           merge base with origin/main, or one the working tree changed or added
+ *                           since HEAD, because a session runs the gates before it commits
+ *   mise run gates:all       (--gates --all) the same, forced: every job, whatever its glob. Until
+ *                           2026-12-20 `mise run gates` was this. In a Target a one-file document
+ *                           change then ran 23 jobs three times, 99 seconds in all, where the push
+ *                           of the same change ran 5 jobs in 0.9 seconds
  *   mise run hooks:install   (--install) writes the five `hook.asdlc-<event>` entries and
  *                           `hook.asdlc-protect-refs` into the repository's own config, and
  *                           removes lefthook's shims from the hooks directory
  *   npm's `prepare`         (--prepare) the install, skipped when `CI` is set; `npm ci` runs it
  *   mise run hooks:selftest  (--selftest) every refusal and every path above, in scratch repositories
  *   GIT_HOOKS_FORCE=1       runs every job, whatever its glob
+ *   GIT_HOOKS_GATES=1       what `--gates` sets: pre-push takes its files as described above
  *   GIT_HOOKS_SKIP=1        runs none, and says so
  *   GIT_HOOKS_ROOT=<dir>    reads `git-hooks.yml` and `policy/` from a doctored copy, and
  *                           runs its jobs and git there
@@ -109,7 +121,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { availableParallelism, tmpdir } from 'node:os'
-import { dirname, join, matchesGlob, resolve } from 'node:path'
+import { dirname, join, matchesGlob, relative, resolve } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { fileURLToPath } from 'node:url'
 import { POLICY_DIR, copyPolicy, editPolicy, readPolicy } from '../tools/lib/policy.ts'
@@ -484,6 +496,40 @@ function pushedFiles(input) {
   return { files: [...files], notes }
 }
 
+/**
+ * The files `mise run gates` scopes its jobs to, with a line for each source: those the branch
+ * changed since its merge base with origin/main, and those the working tree changed or added since
+ * HEAD. A push sees commits alone; a session runs the gates before it commits, so commits alone
+ * would run no job for the change under test and read as a pass.
+ */
+function gateFiles(input) {
+  const head = input.trim().split(/\s+/)[1] ?? 'HEAD'
+  const files = new Set()
+  const notes = []
+  const base = git(['merge-base', 'origin/main', head])
+  const committed =
+    base.status === 0 ? gitLines(['diff', '--name-only', '--no-renames', '-z', base.stdout.trim(), head]) : null
+  if (committed === null) {
+    const all = gitLines(['ls-tree', '-r', '--name-only', '-z', head]) ?? gitLines(['ls-files', '-z']) ?? []
+    for (const file of all) files.add(file)
+    const why = base.status === 0 ? 'git diff failed' : 'this branch has no merge base with origin/main'
+    notes.push(`${why}, so every tracked file, ${all.length} file(s)`)
+  } else {
+    for (const file of committed) files.add(file)
+    notes.push(
+      `the branch since its merge base with origin/main (${base.stdout.trim().slice(0, 7)}): ${committed.length} file(s)`,
+    )
+  }
+  const changed = gitLines(['diff', '--name-only', '--no-renames', '-z', 'HEAD'])
+  const added = gitLines(['ls-files', '--others', '--exclude-standard', '-z'])
+  if (changed === null || added === null) {
+    throw new Refusal("git could not list the working tree's changes, so the files to gate are unknown")
+  }
+  for (const file of [...changed, ...added]) files.add(file)
+  notes.push(`the working tree since HEAD: ${changed.length} changed and ${added.length} new file(s)`)
+  return { files: [...files], notes }
+}
+
 async function readStdin() {
   if (process.stdin.isTTY) return ''
   const chunks = []
@@ -576,8 +622,27 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
   })
 }
 
+/** Where each event's jobs leave their whole output, under the checkout, which `.gitignore` lists. */
+const LOG_HOME = '.scratch/git-hooks'
+
+/**
+ * An empty directory for one run's logs, as a path a session at the checkout's top can read: the
+ * event's own under `LOG_HOME`, emptied of the run before; or, where that cannot be made, one in
+ * the system's temporary directory, so a read-only checkout still gates.
+ */
+function logDirFor(event) {
+  const dir = join(ROOT, LOG_HOME, event)
+  try {
+    rmSync(dir, { recursive: true, force: true })
+    mkdirSync(dir, { recursive: true })
+    return relative(ROOT, dir).split('\\').join('/')
+  } catch {
+    return mkdtempSync(join(tmpdir(), 'git-hooks-'))
+  }
+}
+
 /** Run one event's jobs over `files`, printing as each finishes. Returns the exit status. */
-async function runEvent(event, hook, { args, files, force, cap, out }) {
+async function runEvent(event, hook, { args, files, force, scoped, cap, out }) {
   const started = performance.now()
   const all = lanes(hook)
   const width = Math.max(...all.flat().map((job) => job.name.length))
@@ -587,15 +652,15 @@ async function runEvent(event, hook, { args, files, force, cap, out }) {
   let logDir = null
   const report = (result) => {
     const seconds = `${result.seconds.toFixed(2)} s`
+    logDir ??= logDirFor(event)
+    const log = `${logDir}/${result.name.replace(/[^A-Za-z0-9._-]+/g, '-')}.log`
+    writeFileSync(resolve(ROOT, log), result.output)
     if (result.ok) {
       passed++
       out(`  ok    ${result.name.padEnd(width)}  ${seconds}`)
       return
     }
     failed++
-    logDir ??= mkdtempSync(join(tmpdir(), 'git-hooks-'))
-    const log = join(logDir, `${result.name.replace(/[^A-Za-z0-9._-]+/g, '-')}.log`)
-    writeFileSync(log, result.output)
     const size = result.output.length
     const shown = size > cap ? result.output.subarray(size - cap) : result.output
     out(`  FAIL  ${result.name.padEnd(width)}  ${seconds}, exit ${result.code}`)
@@ -630,9 +695,14 @@ async function runEvent(event, hook, { args, files, force, cap, out }) {
   if (skipped.length > 0) {
     const order = all.flat().map((job) => job.name)
     skipped.sort((a, b) => order.indexOf(a) - order.indexOf(b))
-    const why = event === 'pre-commit' ? 'the commit stages none of their files' : 'the push changed none of their files'
+    const why = scoped
+      ? 'the branch and the working tree changed none of their files, and `mise run gates:all` runs them'
+      : event === 'pre-commit'
+        ? 'the commit stages none of their files'
+        : 'the push changed none of their files'
     out(`  ${skipped.length} job(s) skipped: ${why} (${skipped.join(', ')})`)
   }
+  if (logDir) out(`  each job's whole output: ${logDir}/<job>.log`)
   const total = passed + failed + skipped.length
   const seconds = ((performance.now() - started) / 1000).toFixed(2)
   out(
@@ -672,6 +742,7 @@ async function hookMain(event, args) {
   for (const warning of classicWarnings(event)) out(`git-hooks ${event}: ${warning}`)
   const force = process.env.GIT_HOOKS_FORCE === '1'
   if (force) out(`git-hooks ${event}: GIT_HOOKS_FORCE=1, so every job runs, whatever its glob`)
+  const scoped = event === 'pre-push' && !force && process.env.GIT_HOOKS_GATES === '1'
   let files = null
   try {
     if (event === 'pre-commit') files = stagedFiles()
@@ -684,7 +755,7 @@ async function hookMain(event, args) {
             `${PROTECTED_NAMES} are pushed from the primary checkout alone. Push your own branch, and open a pull request`,
         )
       }
-      const pushed = pushedFiles(input)
+      const pushed = scoped ? gateFiles(input) : pushedFiles(input)
       for (const note of pushed.notes) out(`git-hooks pre-push: ${note}`)
       files = pushed.files ?? []
     }
@@ -693,7 +764,7 @@ async function hookMain(event, args) {
     out(`git-hooks ${event}: refused. ${error.message}`)
     return 1
   }
-  return runEvent(event, hook, { args, files, force, cap, out })
+  return runEvent(event, hook, { args, files, force, scoped, cap, out })
 }
 
 /** Write the five `hook.asdlc-<event>` entries and the ref hook's, and remove lefthook's shims. */
@@ -759,8 +830,11 @@ function install({ prepare }) {
   return 0
 }
 
-/** `mise run gates`: the pre-push hook through Git, forced, with the branch's push line. */
-function gates() {
+/**
+ * `mise run gates` and, with `all`, `mise run gates:all`: the pre-push hook through Git, with the
+ * branch's push line; scoped to what the branch and the working tree changed, or forced.
+ */
+function gates({ all }) {
   try {
     requireGit()
   } catch (error) {
@@ -807,7 +881,7 @@ function gates() {
   const result = spawnSync('git', ['hook', 'run', `--to-stdin=${stdin}`, 'pre-push', '--', remote, url], {
     cwd: ROOT,
     stdio: 'inherit',
-    env: { ...process.env, GIT_HOOKS_FORCE: '1' },
+    env: { ...process.env, ...(all ? { GIT_HOOKS_FORCE: '1' } : { GIT_HOOKS_GATES: '1' }) },
   })
   rmSync(dir, { recursive: true, force: true })
   return result.status ?? 1
@@ -818,11 +892,11 @@ async function main() {
   if (mode === '--selftest') return selftest()
   if (mode === '--install') return install({ prepare: false })
   if (mode === '--prepare') return install({ prepare: true })
-  if (mode === '--gates') return gates()
+  if (mode === '--gates' && (rest.length === 0 || rest.join(' ') === '--all')) return gates({ all: rest.length === 1 })
   if (EVENTS.includes(mode)) return hookMain(mode, rest)
   console.error(
     `usage: node scripts/git-hooks.mjs <${EVENTS.join('|')}> [git's arguments]` +
-      ' | --install | --prepare | --gates | --selftest',
+      ' | --install | --prepare | --gates [--all] | --selftest',
   )
   return 2
 }
@@ -1080,7 +1154,7 @@ async function gitCases(base, env, record) {
     copyPolicy(REPO_ROOT, repo)
     writeFileSync(join(repo, JOB_FILE), jobs)
     writeFileSync(join(repo, 'record.mjs'), RECORD)
-    writeFileSync(join(repo, '.gitignore'), 'node_modules\nran.log\n*.pid\n')
+    writeFileSync(join(repo, '.gitignore'), 'node_modules\nran.log\n*.pid\n.scratch/\n')
     writeFileSync(join(repo, 'README.md'), 'scratch\n')
     if (modules) linkModules(repo)
     ok(repo, ['add', '-A'])
@@ -1259,9 +1333,28 @@ async function gitCases(base, env, record) {
     expect(said, `the cap was not named: ${output.slice(0, 400)}`)
     expect(output.includes('END') && !output.includes('BEGIN'), 'the printed tail is not the end of the output')
     expect(Buffer.byteLength(output) < cap + 2048, `it printed ${Buffer.byteLength(output)} bytes, over the cap of ${cap}`)
-    expect(statSync(said[2]).size === Number(said[1]) && Number(said[1]) > cap * 3, 'the log file does not hold all of it')
-    rmSync(dirname(said[2]), { recursive: true, force: true })
+    expect(said[2] === '.scratch/git-hooks/pre-commit/md-only.log', `the file is ${said[2]}, not under the checkout's .scratch/`)
+    expect(statSync(join(repo, said[2])).size === Number(said[1]) && Number(said[1]) > cap * 3, 'the log file does not hold all of it')
     return `${Buffer.byteLength(output)} bytes printed of ${said[1]}`
+  })
+
+  await check("a passing job's whole output is kept under the checkout too, and the next run replaces it", () => {
+    const jobs = FIXTURE_JOBS.replace('run: node record.mjs docs', 'run: node record.mjs docs --print 10')
+    const { repo } = scratch(jobs)
+    ok(repo, ['checkout', '-q', '-b', 'feature'])
+    commit(repo, 'docs/a.md', 'a\n')
+    const pushed = g(repo, ['push', '-u', 'origin', 'feature'])
+    expect(pushed.status === 0, both(pushed))
+    const dir = join(repo, '.scratch', 'git-hooks', 'pre-push')
+    expect(both(pushed).includes("each job's whole output: .scratch/git-hooks/pre-push/<job>.log"), `the directory was not named: ${both(pushed)}`)
+    expect(readdirSync(dir).sort().join(',') === 'always.log,docs.log', `the directory holds ${readdirSync(dir).join(',')}`)
+    expect(readFileSync(join(dir, 'docs.log'), 'utf8') === `BEGIN\n${'x'.repeat(10)}\nEND\n`, 'docs.log does not hold the job\'s output')
+    expect(ok(repo, ['status', '--porcelain']) === '', `the logs show as changes: ${ok(repo, ['status', '--porcelain'])}`)
+    commit(repo, 'src/a.js', 'a\n')
+    const again = g(repo, ['push', 'origin', 'feature'])
+    expect(again.status === 0, both(again))
+    expect(readdirSync(dir).sort().join(',') === 'always.log,code.log', `the second run left ${readdirSync(dir).join(',')}`)
+    return 'kept, and replaced'
   })
 
   await check('post-checkout and post-merge get their arguments', () => {
@@ -1466,17 +1559,60 @@ async function gitCases(base, env, record) {
     return 'refused'
   })
 
-  await check('gates runs the pre-push suite through Git, forced, and fails when a job fails', () => {
+  await check('gates --all runs the pre-push suite through Git, forced, and fails when a job fails', () => {
     const { repo } = scratch()
     clear(repo)
-    const passing = node(repo, ['scripts/git-hooks.mjs', '--gates'])
+    const passing = node(repo, ['scripts/git-hooks.mjs', '--gates', '--all'])
     expect(passing.status === 0, both(passing))
     expect(ran(repo).map((job) => job.name).sort().join(',') === 'always,code,docs', `gates ran ${JSON.stringify(ran(repo))}`)
     expect(ran(repo).every((job) => job.force === '1'), 'gates did not force')
     writeFileSync(join(repo, JOB_FILE), FIXTURE_JOBS.replace('run: node record.mjs code', 'run: node record.mjs code --exit 1'))
+    const failing = node(repo, ['scripts/git-hooks.mjs', '--gates', '--all'])
+    expect(failing.status !== 0 && /FAIL  code/.test(both(failing)), both(failing))
+    const unknown = node(repo, ['scripts/git-hooks.mjs', '--gates', '--everything'])
+    expect(unknown.status === 2 && /usage:/.test(both(unknown)), `an unknown flag was not refused: ${both(unknown)}`)
+    return 'forced through Git, and its status passed on'
+  })
+
+  await check('gates runs the jobs the branch and the working tree changed, and names the rest and the way to run them', () => {
+    const { repo } = scratch()
+    const names = () => ran(repo).map((job) => job.name).sort().join(',')
+    const run = () => {
+      clear(repo)
+      const result = node(repo, ['scripts/git-hooks.mjs', '--gates'])
+      expect(result.status === 0, both(result))
+      expect(ran(repo).every((job) => job.force === null), 'the scoped run was forced')
+      return both(result)
+    }
+    const nothing = run()
+    expect(names() === 'always', `with nothing changed it ran ${names()}`)
+    expect(
+      /2 job\(s\) skipped: the branch and the working tree changed none of their files, and `mise run gates:all` runs them \(docs, code\)/.test(nothing),
+      `the skip did not name gates:all: ${nothing}`,
+    )
+    mkdirSync(join(repo, 'src'))
+    writeFileSync(join(repo, 'src', 'new.js'), 'new\n')
+    const untracked = run()
+    expect(names() === 'always,code', `with a new file not yet added it ran ${names()}`)
+    expect(/the working tree since HEAD: 0 changed and 1 new file\(s\)/.test(untracked), untracked)
+    ok(repo, ['checkout', '-q', '-b', 'feature'])
+    ok(repo, ['add', 'src/new.js'])
+    ok(repo, ['commit', '-q', '--no-verify', '-m', 'add src/new.js'])
+    ok(repo, ['push', '-q', '--no-verify', '-u', 'origin', 'feature'])
+    const committed = run()
+    expect(names() === 'always,code', `with the file committed and pushed it ran ${names()}`)
+    expect(/the branch since its merge base with origin\/main \([0-9a-f]{7}\): 1 file\(s\)/.test(committed), committed)
+    mkdirSync(join(repo, 'docs'))
+    writeFileSync(join(repo, 'docs', 'staged.md'), 'staged\n')
+    ok(repo, ['add', 'docs/staged.md'])
+    run()
+    expect(names() === 'always,code,docs', `with a staged file beside the commit it ran ${names()}`)
+    writeFileSync(join(repo, JOB_FILE), FIXTURE_JOBS.replace('run: node record.mjs code', 'run: node record.mjs code --exit 1'))
     const failing = node(repo, ['scripts/git-hooks.mjs', '--gates'])
     expect(failing.status !== 0 && /FAIL  code/.test(both(failing)), both(failing))
-    return 'forced through Git, and its status passed on'
+    const forced = node(repo, ['scripts/git-hooks.mjs', '--gates'], { GIT_HOOKS_FORCE: '1' })
+    expect(/GIT_HOOKS_FORCE=1, so every job runs/.test(both(forced)), `GIT_HOOKS_FORCE=1 did not win: ${both(forced)}`)
+    return 'scoped to both, and the skip names gates:all'
   })
 
   if (process.platform === 'win32') {

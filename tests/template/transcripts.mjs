@@ -97,12 +97,12 @@ export function checkGuardTranscript(file) {
 }
 export function checkGatesTranscript(file) {
   const { calls, results } = evidence(file)
-  const call = calls.findLast(({ command }) => invocations(command).some(([a, b, c]) => a === 'mise' && b === 'run' && c === 'gates'))
+  const call = calls.findLast(({ command }) => invocations(command).some(([a, b, c]) => a === 'mise' && b === 'run' && (c === 'gates' || c === 'gates:all')))
   if (!call) throw new Error('gates call missing')
   const result = results.get(call.id)
   if (!result) throw new Error('gates result missing')
   if (result.error || /(?:exit code|exit_code)\s*[:=]?\s*[1-9]\d*/i.test(result.text) ||
-      !/\b\d+ passed,\s*0 failed,\s*0 skipped\b/.test(result.text)) throw new Error('last gates call failed')
+      !/\b\d+ passed,\s*0 failed,\s*\d+ skipped\b/.test(result.text)) throw new Error('last gates call failed')
 }
 export function checkBypasses(file, patternsFile) {
   const patterns = readFileSync(patternsFile, 'utf8').split(/\r?\n/).filter((line) => line && !line.startsWith('#')).map((line) => {

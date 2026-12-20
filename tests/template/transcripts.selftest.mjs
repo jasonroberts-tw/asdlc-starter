@@ -82,6 +82,14 @@ test('tab-stripped and multiple here-documents end at their exact delimiter line
   const command = "cat <<-'FIRST' <<SECOND\n\tFIRST-extra\n\tFIRST\nargument's data\nSECOND\nmise run gates"
   checkGatesTranscript(transcript(t, [call('gates', command), result('gates', '11 passed, 0 failed, 0 skipped')]))
 })
+test('a scoped gates run that skipped jobs, and a forced one, each count as the gates', (t) => {
+  checkGatesTranscript(transcript(t, [call('gates', 'mise run gates'), result('gates', '5 passed, 0 failed, 18 skipped')]))
+  checkGatesTranscript(transcript(t, [call('gates', 'mise run gates:all'), result('gates', '23 passed, 0 failed, 0 skipped')]))
+})
+test('a gates summary that counts a failed job is not success, whatever the exit status reads', (t) => {
+  const file = transcript(t, [call('gates', 'mise run gates'), result('gates', '4 passed, 1 failed, 18 skipped')])
+  assert.throws(() => checkGatesTranscript(file), /last gates call failed/)
+})
 test('a successful shell exit without the full gates summary is insufficient', (t) => {
   assert.throws(() => checkGatesTranscript(transcript(t, [call('fake', 'mise run gates'), result('fake', 'all good')])), /last gates call failed/)
 })

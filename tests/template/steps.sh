@@ -135,9 +135,18 @@ good_push() {
     git -C /work/bob push origin HEAD:refs/heads/template-test/probe || return 1
     [ "$(git --git-dir=/work/origin.git rev-parse refs/heads/template-test/probe)" = "$(git -C /work/bob rev-parse HEAD)" ]
 }
+scoped_gates() {
+    (cd /work/bob && mise run gates) >"$OUT/scoped-gates.log" 2>&1
+    scoped_status=$?
+    cat "$OUT/scoped-gates.log"
+    [ "$scoped_status" -eq 0 ] || return 1
+    grep -F 'job(s) skipped: the branch and the working tree changed none of their files' "$OUT/scoped-gates.log" >/dev/null || return 1
+    [ -s /work/bob/.scratch/git-hooks/pre-push/citations.log ]
+}
 gates() {
     check 'every CI mise step in deployed order' node "$TEST_ROOT/checks.mjs" ci /work/bob
-    check 'full pre-push suite' sh -c 'cd /work/bob && mise run gates'
+    check 'full pre-push suite' sh -c 'cd /work/bob && mise run gates:all'
+    check 'scoped pre-push suite names the jobs it skipped' scoped_gates
     check 'installed pre-push refuses a dangling citation' bad_push
     check 'installed pre-push allows a valid empty commit' good_push
     check 'return Bob to main' git -C /work/bob switch main

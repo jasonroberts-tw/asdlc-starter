@@ -13,7 +13,7 @@ feature.
 
 ## 1. Hand it to a fresh reviewer
 
-On a fresh branch cut from `origin/main`, run `mise run gates` and keep its output. Hand the `spec-reviewer` agent the scope
+On a fresh branch cut from `origin/main`, run `mise run gates:all` and keep its output. Hand the `spec-reviewer` agent the scope
 `feature`, the feature's id, its spec path, the stories' pull requests (each story's close reason
 names its own) and that output. Withhold this session's transcript, because a reviewer who reads the
 implementer's reasoning inherits its blind spots.
