@@ -22,6 +22,6 @@ on it: where a row here and a header disagree, the header wins and the row is co
 | `new-worktree.sh` | Makes one worktree per agent task for a CLI with no worktree tool: a branch off `origin/main`, added locked, then set up by `setup-worktree.mjs`. |
 | `render-integrations.mjs` | Renders the selected CLI integrations from `.harness/`, or compares them without writing. |
 | `render-worktree-context.mjs` | Allocates a worktree's ports and renders its briefing, `.worktree/CONTEXT.md`. |
-| `template-origin.mjs` | Says whether the trunk holds a file as Deploy wrote it, by the Deploy record's digest, so a session can tell a defect of the Template from one of this project (`mise run template:origin <file>`). |
 | `setup-worktree.mjs` | Sets up the worktree it runs in, as a session's first command there: names the branch `agent/<name>`, sets the App's bot account as the commit identity, copies the installed skills, renders the briefing and runs `npm ci`. |
 | `skill-sources.mjs` | Holds `policy/skill-sources.json` to its rules, and makes a machine's plugins and installed skills match it. |
+| `template-origin.mjs` | Says whether the trunk holds a file as Deploy wrote it, by the Deploy record's digest, so a session can tell a defect of the Template from one of this project (`mise run template:origin <file>`). |
