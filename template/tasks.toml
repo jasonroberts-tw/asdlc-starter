@@ -212,7 +212,9 @@ description = '''
 Sets this machine up to work here: checks the tools only a person installs, installs mise's pins,
 runs `npm ci` in each package directory whose lockfile changed (the root, and each other directory
 whose `package-lock.json` Git tracks), installs the git hooks, hydrates the Tracker, matches the
-plugins and installed skills to `policy/skill-sources.json`, and ends with the doctor. Each step
+plugins and installed skills to `policy/skill-sources.json`, runs the product's own install
+(`product:install`, when this file defines it and `product:probe` does not pass), and ends with the
+doctor. Each step
 checks first, so a second run is cheap. The dev container's entrypoint runs the same script with
 `--container --warn-only`. It changes the machine and reads the network, so no hook or CI job runs it.'''
 run = "node scripts/bootstrap.mjs"
@@ -230,7 +232,8 @@ run = "node scripts/bootstrap.mjs --selftest"
 description = '''
 Probes this machine's setup and changes nothing: Git's floor, mise and its pins, the PATH's node,
 each package directory's node_modules against its lockfile, the git hooks, the Tracker, the plugins and installed skills
-against `policy/skill-sources.json`, and whether GitHub holds a pull request into `main` for verify's
+against `policy/skill-sources.json`, the product's own probe (`product:probe`, when this file
+defines it), and whether GitHub holds a pull request into `main` for verify's
 check and, where `reviewMode` is `approval`, an approving review; with `--container`, the GitHub App's token and the commit identity.
 One line per probe, each warn and fail naming its fix, and each skip why; exits 1 on a fail. It reads
 the machine and GitHub, so no hook or CI job runs it.'''

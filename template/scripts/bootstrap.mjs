@@ -36,7 +36,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync,
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { LOCK_MARKER, format, lockState, packageDirs, personProbes } from './doctor.mjs'
+import { LOCK_MARKER, PRODUCT_INSTALL, PRODUCT_PROBE, definesTask, format, lockState, packageDirs, personProbes } from './doctor.mjs'
 
 const SELF = fileURLToPath(import.meta.url)
 const ROOT = resolve(dirname(SELF), '..')
@@ -126,6 +126,15 @@ export function steps({ container = false, warnOnly = false } = {}) {
       dry: () => run(process.execPath, ['scripts/skill-sources.mjs', 'sync', '--dry-run']),
     },
     {
+      // The product's own install, which the project declares as a task and this file does not hold.
+      // After the hooks, the Tracker and the sync, because it may download from another host than
+      // npm's, and a failure there must not cost them. Its own probe decides whether it runs.
+      name: "the product's own install",
+      skip: !definesTask(ROOT, PRODUCT_INSTALL) && `tasks.toml defines no \`${PRODUCT_INSTALL}\``,
+      need: () => (definesTask(ROOT, PRODUCT_PROBE) && spawnSync('mise', ['run', PRODUCT_PROBE], { cwd: ROOT, env: env(), stdio: 'ignore', shell: process.platform === 'win32' }).status === 0 ? null : `mise run ${PRODUCT_INSTALL}`),
+      act: () => run('mise', ['run', PRODUCT_INSTALL]),
+    },
+    {
       name: 'the doctor',
       need: () => 'probe the result',
       act: () => run(process.execPath, ['scripts/doctor.mjs', ...(container ? ['--container'] : [])]),
@@ -195,7 +204,8 @@ spawnSync('git', ['config', 'hook.asdlc-protect-refs.event', 'reference-transact
     writeFileSync(join(root, 'mise.toml'), `[tools]\nnode = "${process.version.slice(1)}"\n`)
     writeFileSync(join(root, 'package-lock.json'), '{}\n')
     writeFileSync(join(root, '.beads/config.yaml'), 'sync.remote: "fixture"\n')
-    writeFileSync(join(bin, 'mise'), `#!/bin/sh\n${log('mise')}\n[ "$1" = ls ] && printf "%s" "$STUB_MISE_MISSING"\nexit 0\n`, { mode: 0o755 })
+    // `product:install` leaves a file, and `product:probe` passes once it is there, as a real pair does.
+    writeFileSync(join(bin, 'mise'), `#!/bin/sh\n${log('mise')}\n[ "$1" = ls ] && printf "%s" "$STUB_MISE_MISSING"\nif [ "$1 $2" = "run product:install" ]; then [ -n "$STUB_PRODUCT_INSTALL_FAILS" ] && exit 1; touch .product-installed; fi\nif [ "$1 $2" = "run product:probe" ]; then [ -f .product-installed ] || exit 1; fi\nexit 0\n`, { mode: 0o755 })
     writeFileSync(join(bin, 'npm'), `#!/bin/sh\n${log('npm')}\n[ -n "$STUB_NPM_FAILS" ] && exit 1\n[ "$(basename "$PWD")" = "$STUB_NPM_FAILS_IN" ] && exit 1\nmkdir -p node_modules\n`, { mode: 0o755 })
     writeFileSync(join(bin, 'bd'), `#!/bin/sh\n${log('bd')}\n[ -n "$STUB_BD_NOOP" ] && exit 0\nmkdir -p .beads/embeddeddolt\neval "\${STUB_BD:-:}"\n`, { mode: 0o755 })
     writeFileSync(join(bin, 'git'), `#!/bin/sh\n[ "$1" = --version ] && [ -n "$STUB_GIT_VERSION" ] && { echo "git version $STUB_GIT_VERSION"; exit 0; }\nexec "${realGit}" "$@"\n`, { mode: 0o755 })
@@ -322,6 +332,36 @@ spawnSync('git', ['config', 'hook.asdlc-protect-refs.event', 'reference-transact
     assert.equal(r.status, 1)
     assert.match(r.stdout, /\[bootstrap\] fail packages: `npm ci` in app\/ exited 1/)
     assert.ok(existsSync(join(f.root, LOCK_MARKER)) && !existsSync(join(f.root, 'app', LOCK_MARKER)))
+  })
+  /** Give the clone a `tasks.toml` that defines `names`. */
+  const productTasks = (names) => ({ root }) => writeFileSync(join(root, 'tasks.toml'), names.map((name) => `["${name}"]\nrun = "true"\n`).join('\n'))
+  const installs = (f) => f.log().split('\n').filter((l) => l === 'mise run product:install').length
+  test("the product's own install runs when its probe does not pass, and not again once it does; a project with no such task skips the step", () => {
+    const f = fixture(productTasks([PRODUCT_INSTALL, PRODUCT_PROBE]))
+    let r = f.bootstrap()
+    assert.equal(r.status, 0, out(r))
+    assert.match(r.stdout, /7\. the product's own install: mise run product:install/)
+    assert.equal(installs(f), 1)
+    assert.match(r.stdout, /ok +product: the product's own probe passes/)
+    r = f.bootstrap()
+    assert.match(r.stdout, /7\. the product's own install: nothing to do/)
+    assert.equal(installs(f), 0)
+    const none = fixture()
+    r = none.bootstrap()
+    assert.match(r.stdout, /7\. the product's own install: skipped, tasks\.toml defines no `product:install`/)
+    assert.equal(installs(none), 0)
+  })
+  test("a product install with no probe runs at every Bootstrap, and one that fails stops the run before the doctor", () => {
+    const always = fixture(productTasks([PRODUCT_INSTALL]))
+    always.bootstrap()
+    assert.equal(installs(always), 1)
+    always.bootstrap()
+    assert.equal(installs(always), 1)
+    const failing = fixture((c) => { productTasks([PRODUCT_INSTALL, PRODUCT_PROBE])(c); c.env.STUB_PRODUCT_INSTALL_FAILS = '1' })
+    const r = failing.bootstrap()
+    assert.equal(r.status, 1)
+    assert.match(r.stdout, /\[bootstrap\] fail the product's own install: `mise run product:install` exited 1/)
+    assert.doesNotMatch(r.stdout, /\[doctor\]/)
   })
   test('--dry-run prints each step it would take and changes nothing', () => {
     const f = fixture()

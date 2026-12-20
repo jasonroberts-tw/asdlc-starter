@@ -8,7 +8,7 @@ files disagree, those files win.
 | File | Role |
 |---|---|
 | `devcontainer.json` | Builds the image, mounts the workspace and App key directory, and sets the container environment |
-| `Dockerfile` | Installs the toolchain from `mise.toml` and `mise.lock`, Claude Code and the App wrappers |
+| `Dockerfile` | Installs the toolchain from `mise.toml` and `mise.lock`, Claude Code, the App wrappers, and the system packages `devcontainerSystemPackages` (`policy/product-setup.json`) lists for the product |
 | `Dockerfile.dockerignore` | Limits the image's build context to the files the Dockerfile reads |
 | `entrypoint.sh` | Makes the container's clone at first start, sets the commit identity and status line, and runs `scripts/bootstrap.mjs --container --warn-only` at each start |
 | `gh` | Runs GitHub CLI with the App's installation token |

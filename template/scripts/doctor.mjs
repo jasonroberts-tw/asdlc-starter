@@ -67,6 +67,33 @@ export function lockState(root, dir) {
   }
 }
 
+/**
+ * The product's own machine setup, which a project declares and the harness runs: two tasks in
+ * `tasks.toml`, and `policy/product-setup.json`. Bootstrap runs `product:install` when
+ * `product:probe` does not pass; the doctor runs `product:probe`. Until 2026-12-20 the harness had
+ * no such place: in a Target whose browser suite needed Chromium, the install, the probe and the
+ * image's libraries went into Bootstrap, this file and the Dockerfile by hand, and named the
+ * product's directory and its test tool there.
+ */
+export const PRODUCT_INSTALL = 'product:install'
+export const PRODUCT_PROBE = 'product:probe'
+
+/** Whether `tasks.toml` under `root` defines the task `name`. Read as text: the doctor loads no TOML parser. */
+export function definesTask(root, name) {
+  const file = join(root, 'tasks.toml')
+  return existsSync(file) && readFileSync(file, 'utf8').split('\n').some((line) => new RegExp(`^\\s*\\[\\s*"?${name}"?\\s*\\]\\s*(#.*)?$`).test(line))
+}
+
+/** `policy/product-setup.json` under `root`: the image's packages and the probe's bound. A project Deployed before the record has neither. */
+function productSetup(root) {
+  let policy = {}
+  try { policy = JSON.parse(readFileSync(join(root, 'policy/product-setup.json'), 'utf8')) } catch {}
+  return {
+    packages: Array.isArray(policy.devcontainerSystemPackages) ? policy.devcontainerSystemPackages.map(String) : [],
+    probeSeconds: Number.isInteger(policy.productProbeMaxSeconds) && policy.productProbeMaxSeconds > 0 ? policy.productProbeMaxSeconds : 60,
+  }
+}
+
 /** The pin `mise.toml` gives a tool, or null. */
 export function misePin(root, tool) {
   const text = existsSync(join(root, 'mise.toml')) ? readFileSync(join(root, 'mise.toml'), 'utf8') : ''
@@ -262,6 +289,26 @@ export function probes(root = ROOT, { container = false } = {}) {
   results.push(trunkRules(root))
   if (!container) results.push(...appKey(root))
 
+  // The product's own probe, bounded, because this runs at every container start. A warning and
+  // never a fail, as for another package directory: the product's own gates fail by name.
+  const product = productSetup(root)
+  const probed = "the product's own probe passes (`mise run product:probe`)"
+  if (definesTask(root, PRODUCT_PROBE)) {
+    const probe = sh('mise', ['run', PRODUCT_PROBE], { cwd: root, timeout: product.probeSeconds * 1000 })
+    const why = probe.status === null && !probe.missing ? `no answer in ${product.probeSeconds} s` : probe.out.split('\n').filter(Boolean).at(-1) || `exit ${probe.status}`
+    if (probe.ok) say('ok', 'product', probed)
+    else if (!probe.missing) say('warn', 'product', probed, why, definesTask(root, PRODUCT_INSTALL) ? '`mise run bootstrap`' : '`mise run product:probe` shows the failure')
+  } else if (definesTask(root, PRODUCT_INSTALL)) {
+    say('warn', 'product', probed, 'tasks.toml defines `product:install` and no `product:probe`, so nothing says whether the install holds, and Bootstrap repeats it at every run', 'add the task')
+  }
+
+  if (container && product.packages.length) {
+    const absent = product.packages.filter((name) => !/install ok installed/.test(sh('dpkg-query', ['-W', '-f=${Status}', name.split('=')[0]]).out))
+    const held = 'the image holds each package `devcontainerSystemPackages` lists'
+    if (absent.length) say('warn', 'container', held, `${absent.join(', ')} not installed`, 'rebuild the container')
+    else say('ok', 'container', held)
+  }
+
   if (container) {
     if (!sh(process.execPath, [join(root, 'scripts/github-app-token.mjs'), 'token']).ok) {
       say('warn', 'container', 'the GitHub App mints a token', 'git and gh cannot reach GitHub', '`node scripts/github-app-token.mjs token` in the clone says why')
@@ -317,7 +364,9 @@ async function selftest() {
     mkdirSync(join(root, '.beads/embeddeddolt'), { recursive: true })
     // The doctor starts the login shell with a bare environment, so the stub reads a file, not a variable.
     writeFileSync(join(bin, 'login-shell'), `#!/bin/sh\n[ "$1" = -ilc ] || exit 64\necho "profile noise v0.0.1"\n[ -f "${bin}/no-node" ] && { echo "node: command not found" >&2; exit 127; }\necho ${process.version}\n`, { mode: 0o755 })
-    writeFileSync(join(bin, 'mise'), '#!/bin/sh\n[ "$1" = ls ] && printf "%s" "$STUB_MISE_MISSING"\nexit 0\n', { mode: 0o755 })
+    writeFileSync(join(bin, 'mise'), '#!/bin/sh\n[ "$1" = ls ] && printf "%s" "$STUB_MISE_MISSING"\n[ "$1 $2" = "run product:probe" ] && { [ -n "$STUB_PROBE_SLEEPS" ] && exec sleep "$STUB_PROBE_SLEEPS"; [ -n "$STUB_PROBE_FAILS" ] && { echo "chromium: no browser at the path it names"; exit 1; }; }\nexit 0\n', { mode: 0o755 })
+    // The image's package database: every package is installed but the ones STUB_DPKG_MISSING names.
+    writeFileSync(join(bin, 'dpkg-query'), '#!/bin/sh\nfor last; do :; done\ncase " $STUB_DPKG_MISSING " in *" $last "*) echo "dpkg-query: no packages found matching $last" >&2; exit 1 ;; esac\nprintf "install ok installed"\n', { mode: 0o755 })
     writeFileSync(join(bin, 'git'), `#!/bin/sh\n[ "$1" = --version ] && [ -n "$STUB_GIT_VERSION" ] && { echo "git version $STUB_GIT_VERSION"; exit 0; }\nexec "${realGit}" "$@"\n`, { mode: 0o755 })
     // `gh api <endpoint>` answers a JSON body on stdout, or anything else on stderr with an exit code.
     writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncase "$2" in */protection) out=$STUB_GH_PROTECTION ;; *) out=$STUB_GH_RULES ;; esac\ncase "$out" in [[{]*) printf '%s' "$out" ;; *) printf '%s\\n' "$out" >&2; exit "\${STUB_GH_EXIT:-1}" ;; esac\n`, { mode: 0o755 })
@@ -345,6 +394,12 @@ async function selftest() {
     mkdirSync(join(root, dir, 'node_modules'))
     writeFileSync(join(root, dir, LOCK_MARKER), createHash('sha256').update(installedFrom).digest('hex'))
   }
+  /** Give the scratch checkout a `tasks.toml` that defines `names`, and a `policy/product-setup.json` holding `setup`. */
+  const productTasks = ({ root }, names, setup = {}) => {
+    writeFileSync(join(root, 'tasks.toml'), names.map((name) => `["${name}"]\nrun = "true"\n`).join('\n'))
+    mkdirSync(join(root, 'policy'), { recursive: true })
+    writeFileSync(join(root, 'policy/product-setup.json'), JSON.stringify(setup))
+  }
   /** Give the scratch checkout a `policy/delivery.json` whose `reviewMode` is `value`. */
   const mode = (root, value) => {
     mkdirSync(join(root, 'policy'), { recursive: true })
@@ -366,6 +421,17 @@ async function selftest() {
     assert.deepEqual(lines(r), [])
     assert.match(r.stdout, /ok +checkout: app\/web\/node_modules matches app\/web\/package-lock\.json/)
     assert.doesNotMatch(r.stdout, /scratch/)
+  })
+  test("control: a product whose probe passes gets its own ok, in the container too with every listed package installed; a project with neither task gets no product line", () => {
+    const setup = { devcontainerSystemPackages: ['libnss3', 'fonts-liberation=1:2.1.5-3'], productProbeMaxSeconds: 5 }
+    for (const args of [[], ['--container']]) {
+      const r = fixture((f) => productTasks(f, [PRODUCT_INSTALL, PRODUCT_PROBE], setup))(...args)
+      assert.equal(r.status, 0, r.stdout + r.stderr)
+      assert.deepEqual(lines(r), [])
+      assert.match(r.stdout, /ok +product: the product's own probe passes \(`mise run product:probe`\)/)
+      assert.equal(/ok +container: the image holds each package `devcontainerSystemPackages` lists/.test(r.stdout), args.length === 1)
+    }
+    assert.doesNotMatch(fixture()('--container').stdout, /product|devcontainerSystemPackages/)
   })
   test('control: in `solo`, a ruleset that requires the check and no review gets every probe ok', () => {
     const r = fixture(({ root, env }) => { mode(root, 'solo'); env.STUB_GH_RULES = JSON.stringify([CHECK]) })()
@@ -409,6 +475,11 @@ async function selftest() {
     ['node_modules from another lockfile', ({ root }) => writeFileSync(join(root, 'package-lock.json'), '{"changed":true}\n'), /fail checkout: node_modules matches package-lock\.json -- installed from another lockfile/],
     ['a tracked package directory that is not installed', (f) => packageDir(f, 'app', { installedFrom: null }), /warn checkout: app\/node_modules matches app\/package-lock\.json -- not installed; fix: `mise run bootstrap`/, 0],
     ['a tracked package directory installed from another lockfile', (f) => packageDir(f, 'app', { installedFrom: '{"old":true}\n' }), /warn checkout: app\/node_modules matches app\/package-lock\.json -- installed from another lockfile; fix: `mise run bootstrap`/, 0],
+    ["a product's probe that fails", (f) => { productTasks(f, [PRODUCT_INSTALL, PRODUCT_PROBE]); f.env.STUB_PROBE_FAILS = '1' }, /warn product: the product's own probe passes \(`mise run product:probe`\) -- chromium: no browser at the path it names; fix: `mise run bootstrap`/, 0],
+    ["a product's probe that fails, with no install task", (f) => { productTasks(f, [PRODUCT_PROBE]); f.env.STUB_PROBE_FAILS = '1' }, /warn product: .* -- chromium: no browser at the path it names; fix: `mise run product:probe` shows the failure/, 0],
+    ["a product's probe that outlasts its bound", (f) => { productTasks(f, [PRODUCT_PROBE], { productProbeMaxSeconds: 1 }); f.env.STUB_PROBE_SLEEPS = '20' }, /warn product: .* -- no answer in 1 s; fix:/, 0],
+    ['a product install with no probe', (f) => productTasks(f, [PRODUCT_INSTALL]), /warn product: .* -- tasks\.toml defines `product:install` and no `product:probe`.*; fix: add the task/, 0],
+    ['a listed system package the image lacks, in the container', (f) => { productTasks(f, [], { devcontainerSystemPackages: ['libnss3', 'libgbm1'] }); f.env.STUB_DPKG_MISSING = 'libgbm1' }, /warn container: the image holds each package `devcontainerSystemPackages` lists -- libgbm1 not installed; fix: rebuild the container/, 0, ['--container']],
     ['a hook not installed', ({ git }) => git('config', '--unset', 'hook.asdlc-pre-push.command'), /fail checkout: the git hooks are installed -- pre-push not installed/],
     ['the ref hook not installed', ({ git }) => git('config', '--unset', 'hook.asdlc-protect-refs.event'), /fail checkout: the git hooks are installed -- protect-refs not installed/],
     ['no Tracker', ({ root }) => rmSync(join(root, '.beads'), { recursive: true }), /fail tracker: the Tracker is hydrated/],

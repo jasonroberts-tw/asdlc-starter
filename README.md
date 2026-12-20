@@ -144,7 +144,9 @@ a second one, so the Tracker shows how often a cost recurs.
 
 `mise run bootstrap` brings a machine to a working state in one command. It installs the tools
 pinned in `mise.toml`, runs `npm ci` in each package directory whose lockfile changed, installs the git hooks, hydrates the
-Tracker and syncs outside skills. Each step checks first, so a second run is cheap. Bootstrap ends
+Tracker and syncs outside skills. A Target declares what its product needs beyond that: a task
+named `product:install`, which Bootstrap runs when the task `product:probe` does not pass, and a
+list of system packages, `devcontainerSystemPackages`, which the dev container's image installs. Each step checks first, so a second run is cheap. Bootstrap ends
 with the doctor, which probes the machine without changing it and names the fix for each problem it
 finds. Without the doctor, a Bootstrap step skipped on one machine fails later, mid-task, with an
 error that does not name the step. Every tool is pinned in `mise.toml` and `mise.lock`, so every

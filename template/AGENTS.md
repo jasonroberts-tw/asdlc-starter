@@ -50,6 +50,9 @@ tracks. New work follows existing conventions unless a decision record explains 
 
 Product code lives in a directory of its own, with its own manifest and lockfile: those at the
 repository's root are the harness's, and an update of the harness rewrites them.
+What the product needs on a machine beyond `npm ci` is declared, never written into a harness
+script: `product:install` and `product:probe` in `tasks.toml`, which Bootstrap and the doctor run,
+and the image's system packages in `devcontainerSystemPackages` (`policy/product-setup.json`).
 
 No implementation code for a feature is written before the operator approves its spec at Gate 2
 (the `design` skill), because code built on an unapproved design is rebuilt when the design moves.

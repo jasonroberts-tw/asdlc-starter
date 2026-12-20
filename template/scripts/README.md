@@ -7,14 +7,14 @@ on it: where a row here and a header disagree, the header wins and the row is co
 
 | File | What it is, or for a gate, what it refuses |
 |---|---|
-| `bootstrap.mjs` | Sets a machine up to work here, every step a program can run, in order, ending with the doctor (`mise run bootstrap`). |
+| `bootstrap.mjs` | Sets a machine up to work here, every step a program can run, in order, ending with the doctor (`mise run bootstrap`). It runs the product's own install, the task `product:install`, when the project defines one and its probe does not pass. |
 | `check-beads.mjs` | The tracker gate: an open issue filed `discovered-from` another with no asset label, an issue type the rubric does not name, and an identifier that does not resolve here. |
 | `check-deps.mjs` | The dependency gate: a package version with a known vulnerability on osv.dev in any tracked lockfile or manifest osv-scanner reads. |
 | `check-policy.mjs` | The policy gate: a record under `policy/` without its header, a constant without its `Means`, and a key two records define. |
 | `check-secrets.mjs` | The secrets gate: a secret Betterleaks finds in a commit, the unpushed ones at pre-push and every one reachable from HEAD in CI. |
 | `check-protected-tests.mjs` | The protected-tests gate: refuses a mistyped list line, a line out of path order, a listed test HEAD does not hold, and a test `origin/main` protects that the branch changed; reports each lifted line and each test the branch listed. |
 | `check-trace.mjs` | One feature's traceability: a criterion no story, test plan entry or tracked test names, and a story that cites no criterion and names no enabler. |
-| `doctor.mjs` | Probes this machine's setup and changes nothing, one line per probe, each warn and fail naming its fix. It also holds the rule for which directories are package directories, which Bootstrap and the worktree setup follow. |
+| `doctor.mjs` | Probes this machine's setup and changes nothing, one line per probe, each warn and fail naming its fix. It also holds the rule for which directories are package directories, which Bootstrap and the worktree setup follow, and runs the product's own probe, the task `product:probe`, when the project defines one. |
 | `gh-as-app.mjs` | Opens a pull request as the agents' GitHub App from the host, so a person can approve it: runs `gh pr create` with the App's token, and no other `gh` command. |
 | `git-hooks.mjs` | The git hook runner: runs each event's jobs from `git-hooks.yml`, installs the hooks, and runs `mise run gates` (the jobs a change touches) and `mise run gates:all` (every job). It keeps each job's whole output under `.scratch/git-hooks/`. It also installs the ref hook that makes Git refuse a write to `main` or `release` from a linked worktree, and refuses a push to either from one. |
 | `github-app-token.mjs` | Mints the agents' GitHub App token for `git` and `gh` in the dev container and for `gh-as-app.mjs` on the host, and hands it out. |
