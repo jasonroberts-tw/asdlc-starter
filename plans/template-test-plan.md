@@ -118,7 +118,9 @@ criteria and changes it by editing it here, rather than restating it.
   Without it, Deploy writes the four keys empty, and the Target project makes its changes on the
   host under the operator's account. The dev container then cannot push. The test's fixture gives
   dummy App values, so the test still covers the App's path.
-- **The Tracker's remote** defaults to origin's URL, since the Tracker lives on the git remote. The
+- **The Tracker's remote** defaults to origin's URL, since the Tracker lives on the git remote. An
+  `https` URL is written with a `git+` prefix, the form the Tracker's tool rewrites it to at its
+  first bootstrap, so that bootstrap changes no tracked file. The
   values file can set it.
 - **A target** that is a git repository with no commits and an `origin` remote.
 

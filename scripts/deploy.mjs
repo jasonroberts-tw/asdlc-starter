@@ -15,7 +15,12 @@
  * whether `template/` held uncommitted changes, the substituted values, and a SHA-256 of each file
  * it copied, as written. Deploy is one-time, so without the record nothing in a Target says which
  * Template it came from, and a later update cannot tell a file the Target changed from one it never
- * touched. A digest is written `sha256:<hex>`: as a bare hex string beside a path that holds "token",
+ * touched. The Tracker's remote, where the values file names none, is origin's URL in the form the
+ * Tracker's tool writes: an `https` URL gains a `git+` prefix. On a fresh clone `bd bootstrap` 1.3.0
+ * rewrote `.beads/config.yaml` to that form and dropped the file's last newline, so every machine's
+ * checkout showed a changed tracked file after Bootstrap; the Template's file ends with no newline
+ * for the same reason. What the tool writes for an SSH URL is not known, so one is left as it is.
+ * A digest is written `sha256:<hex>`: as a bare hex string beside a path that holds "token",
  * "secret" or "credential", the Target's secrets gate read three of them as API keys, and the
  * Template test's Gates step failed on its first run with the record. The repository is origin's URL with any credential and `.git` removed, or null when
  * origin is not a URL, so that a local path or a token never reaches the Target's history.
@@ -112,7 +117,7 @@ function fill(files, input, origin) {
   const pattern = /<REPLACE_ME:([A-Za-z][A-Za-z0-9]*)>/g
   const names = new Set(files.flatMap(({ bytes }) => [...bytes.toString('utf8').matchAll(pattern)].map((match) => match[1])))
   const values = { ...input }
-  if (names.has('trackerRemote') && values.trackerRemote === undefined) values.trackerRemote = origin
+  if (names.has('trackerRemote') && values.trackerRemote === undefined) values.trackerRemote = trackerRemoteOf(origin)
   for (const name of Object.keys(values)) {
     if (!names.has(name)) throw new Error('Unknown value: ' + name)
     const value = values[name]
@@ -140,6 +145,10 @@ function fill(files, input, origin) {
     return { ...file, bytes: Buffer.from(text) }
   })
   return { files: filled, values }
+}
+/** Origin's URL as the Tracker's remote, in the form the Tracker's tool rewrites `sync.remote` to at its first bootstrap. */
+export function trackerRemoteOf(origin) {
+  return /^https?:\/\//.test(origin) ? 'git+' + origin : origin
 }
 /** Origin's URL as a public address: `https://host/path`, with no user, token or `.git`; null for anything else. */
 function repositoryOf(url) {
@@ -189,7 +198,9 @@ function stageFiles(target, files) {
   }
 }
 
-try {
+// By real path, so that the selftest can import `trackerRemoteOf` without starting a Deploy, and a
+// run through a symlinked checkout still Deploys.
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) try {
   const { valuesFile, target, integrations, skipDepsCheck } = argumentsOf(process.argv.slice(2))
   const origin = preflightTarget(target)
   const input = JSON.parse(readFileSync(valuesFile, 'utf8'))
@@ -209,8 +220,9 @@ try {
   if (!existsSync(join(target, '.beads/metadata.json')) || !existsSync(join(target, '.beads/embeddeddolt'))) {
     throw new Error('Tracker init failed: no embedded database or metadata')
   }
-  // bd 1.3.0 commits automatically, edits .gitignore and strips config's newline. Restoring the
-  // input bytes keeps those incidental edits out of the Template contract. Only bd's new files stay.
+  // bd 1.3.0 commits automatically and edits .gitignore. Restoring the input bytes keeps those
+  // incidental edits out of the Template contract. Only bd's new files stay. It also strips the
+  // config's last newline, which the Template's file no longer has.
   // Source: https://github.com/gastownhall/beads/blob/v1.3.0/cmd/bd/init.go
   writeFiles(target, files)
   stageFiles(target, indexedFiles)

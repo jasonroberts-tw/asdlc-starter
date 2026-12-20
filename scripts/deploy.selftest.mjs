@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
+import { trackerRemoteOf } from './deploy.mjs'
 
 const source = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const cli = join(source, 'scripts/deploy.mjs')
@@ -242,6 +243,16 @@ test('Deploy refuses a Template that tracks the Deploy record\'s own path, befor
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /Template tracks the Deploy record/)
   assert.ok(!existsSync(join(f.target, 'package.json')))
+})
+
+test('the Tracker\'s remote takes the form the Tracker\'s tool writes, so its first bootstrap rewrites nothing', () => {
+  assert.equal(trackerRemoteOf('https://github.com/example-owner/example-repo.git'), 'git+https://github.com/example-owner/example-repo.git')
+  assert.equal(trackerRemoteOf('http://example.invalid/owner/repo.git'), 'git+http://example.invalid/owner/repo.git')
+  // A form whose rewrite is not known is left alone: an SSH address, and a local path.
+  assert.equal(trackerRemoteOf('git@github.com:example-owner/example-repo.git'), 'git@github.com:example-owner/example-repo.git')
+  assert.equal(trackerRemoteOf('/srv/origin.git'), '/srv/origin.git')
+  // The Template's config ends as that tool leaves it: with no last newline.
+  assert.ok(!readFileSync(join(source, 'template/.beads/config.yaml'), 'utf8').endsWith('\n'))
 })
 
 test('Deploy reports an origin push refusal', (t) => {
