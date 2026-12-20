@@ -16,3 +16,4 @@ decision costs; where a row here and a record disagree, the record wins and the 
 | `0008-claude-code-makes-its-own-worktrees.md` | Claude Code makes and removes its own worktrees, the worktree script serves the other CLIs, and one setup script is every worktree's first command. |
 | `0009-git-refuses-a-write-to-the-trunk.md` | A ref hook and the pre-push event refuse a write to `main` or `release` from a linked worktree, and the git guard no longer parses for one. |
 | `0010-a-harness-advisory-warns-for-seven-days.md` | A Target's dependency gate warns of an advisory on the harness's own lockfile for 7 days from its publish date, then refuses it; the Template's own job and Deploy give no grace. |
+| `0011-a-target-turns-on-dependabot-security-updates.md` | Each Target turns on Dependabot security updates beside the dependency gate, and a tool's pin takes the newest release with no two-week wait. |

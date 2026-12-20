@@ -240,7 +240,28 @@ In `solo` mode the doctor asks for the check alone. A private repository on a Gi
 rulesets cannot hold either rule. The doctor then prints `[doctor] warn github:` and says so in
 plain words, and step 8 has to wait until the repository is public or its plan has rulesets.
 
-## 9. Hand over
+## 9. Turn on Dependabot security updates
+
+The Target's root `package-lock.json` holds the harness's packages. When an advisory lands on one
+of them, the Target's dependency gate warns for 7 days and then refuses every pull request. With
+Dependabot security updates on, GitHub opens a pull request that moves the package to its fixed
+release, usually within minutes. Deploy cannot turn this on, because it is a repository setting
+and needs a login that administers the repository. It works on a private repository on GitHub's
+free plan.
+
+```sh
+gh api -X PUT "repos/$OWNER/$REPO/vulnerability-alerts"
+gh api -X PUT "repos/$OWNER/$REPO/automated-security-fixes"
+gh api "repos/$OWNER/$REPO/automated-security-fixes" --jq .enabled
+```
+
+The last command prints `true`. On the host, the Target's doctor asks the same question and prints
+`[doctor] warn github:` with these two commands when the answer is no.
+
+Dependabot also raises an alert for each advisory that the Target's `osv-scanner.toml` accepts.
+Those alerts have no fixed release to move to, so they stay open until a person dismisses them.
+
+## 10. Hand over
 
 Tell the person:
 
@@ -250,4 +271,7 @@ Tell the person:
 - without an App, that changes are made on the host under their own account, and that the dev
   container cannot push;
 - that each machine working in the project runs Bootstrap next. On the host, that is
-  `mise run bootstrap` in the clone.
+  `mise run bootstrap` in the clone;
+- that a newer Template reaches the project through `node scripts/update.mjs "$TARGET"`, run from
+  a checkout of this repository. It merges on a new branch in the Target and never pushes
+  ([scripts/README.md](scripts/README.md#update)).
