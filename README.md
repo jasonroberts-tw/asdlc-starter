@@ -137,7 +137,7 @@ a second one, so the Tracker shows how often a cost recurs.
 ### Bootstrap and the doctor
 
 `mise run bootstrap` brings a machine to a working state in one command. It installs the tools
-pinned in `mise.toml`, runs `npm ci` when the lockfile changed, installs the git hooks, hydrates the
+pinned in `mise.toml`, runs `npm ci` in each package directory whose lockfile changed, installs the git hooks, hydrates the
 Tracker and syncs outside skills. Each step checks first, so a second run is cheap. Bootstrap ends
 with the doctor, which probes the machine without changing it and names the fix for each problem it
 finds. Without the doctor, a Bootstrap step skipped on one machine fails later, mid-task, with an

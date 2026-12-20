@@ -19,6 +19,7 @@
  * moment, as the renderer's port probe does.
  */
 import { execFileSync, spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import {
   copyFileSync,
   existsSync,
@@ -36,6 +37,7 @@ import { delimiter, dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { activeIntegration, renderCliText } from '../../tools/integrations/adapters.mjs'
 import { renderIntegrations } from '../../tools/integrations/render.mjs'
+import { LOCK_MARKER as DOCTOR_LOCK_MARKER, packageDirs as doctorPackageDirs } from '../doctor.mjs'
 
 const HOOKS = resolve(dirname(fileURLToPath(import.meta.url)))
 
@@ -1367,7 +1369,8 @@ git(quietPrimary, 'remote', 'add', 'origin', quietOrigin)
 git(quietPrimary, 'push', '-q', 'origin', 'main')
 writeFileSync(
   join(quietBin, 'npm'),
-  '#!/bin/sh\necho "git-hooks --prepare: unchanged hook.asdlc-pre-push.command"\necho "added 219 packages in 3s"\n' +
+  '#!/bin/sh\n[ -n "$STUB_NPM_LOG" ] && echo "$1 in $(basename "$PWD")" >>"$STUB_NPM_LOG"\n' +
+    'echo "git-hooks --prepare: unchanged hook.asdlc-pre-push.command"\necho "added 219 packages in 3s"\n' +
     '[ -n "$STUB_NPM_FAILS" ] && { echo "npm error code ETARGET" >&2; exit 1; }\nmkdir -p node_modules\n',
   { mode: 0o755 },
 )
@@ -1375,9 +1378,13 @@ writeFileSync(
 function quietSetUp(name, env = {}) {
   const path = join(quietPrimary, '.claude', 'worktrees', name)
   git(quietPrimary, 'worktree', 'add', '-q', '-b', `agent/${name}`, path, 'origin/main')
+  return quietRun(path, [], env)
+}
+/** Run the setup script in the worktree at `path` of the quiet project, with the stub npm first on the PATH. */
+function quietRun(path, args = [], env = {}) {
   const base = { ...GIT_ENV, PATH: [quietBin, process.env.PATH].join(delimiter) }
   delete base.LIFETIME_HOURS
-  const r = spawnSync(process.execPath, ['scripts/setup-worktree.mjs'], { cwd: path, env: { ...base, ...env }, encoding: 'utf8' })
+  const r = spawnSync(process.execPath, ['scripts/setup-worktree.mjs', ...args], { cwd: path, env: { ...base, ...env }, encoding: 'utf8' })
   const log = join(path, '.worktree', 'setup.log')
   return { code: r.status ?? 1, stdout: r.stdout ?? '', stderr: r.stderr ?? '', log: existsSync(log) ? readFileSync(log, 'utf8') : '' }
 }
@@ -1398,6 +1405,76 @@ check(
   'a setup whose `npm ci` fails exits 1 and prints what `npm ci` printed, its error included',
   quietFail.code === 1 && quietFail.stderr.includes('added 219 packages') && quietFail.stderr.includes('npm error code ETARGET') && quietFail.stderr.includes('`npm ci` failed'),
   `code=${quietFail.code} ${JSON.stringify(quietFail.stderr.slice(0, 400))}`,
+)
+
+/* ---------------------------------------------------------------------------------------------
+ * setup-worktree: the packages.
+ *
+ * `npm ci` runs in each directory whose lockfile Git tracks, the root and app/ here, and not in
+ * scratch/, whose lockfile Git does not track. Until 2026-12-20 it ran at the root alone, so in a
+ * Target whose product had its own package directory a fresh worktree's product jobs failed with
+ * `Cannot find module`. The stub npm records the directory it ran in. The setup script keeps copies
+ * of the doctor's marker name and package-directory rule, because it runs with nothing beside it;
+ * two checks here hold the copies to the doctor's.
+ * --------------------------------------------------------------------------------------------- */
+console.log('setup-worktree: each package directory is installed and recorded')
+mkdirSync(join(quietPrimary, 'app'))
+writeFileSync(join(quietPrimary, 'app', 'package-lock.json'), '{"app":true}\n')
+git(quietPrimary, 'add', 'app/package-lock.json')
+git(quietPrimary, ...AS, 'commit', '-qm', 'a second package directory')
+git(quietPrimary, 'push', '-q', 'origin', 'main')
+const packaged = join(quietPrimary, '.claude', 'worktrees', 'demo-4-packages')
+git(quietPrimary, 'worktree', 'add', '-q', '-b', 'agent/demo-4-packages', packaged, 'origin/main')
+mkdirSync(join(packaged, 'scratch'))
+writeFileSync(join(packaged, 'scratch', 'package-lock.json'), '{}\n')
+const npmLog = join(quiet, 'npm.log')
+const npmRuns = () => (existsSync(npmLog) ? readFileSync(npmLog, 'utf8') : '')
+const npmWhy = (r) => `code=${r.code} npm=${JSON.stringify(npmRuns())} ${JSON.stringify((r.stdout + r.stderr).slice(-400))}`
+const installedBoth = quietRun(packaged, [], { STUB_NPM_LOG: npmLog })
+check(
+  'it runs `npm ci` in the root and in app/, whose lockfiles Git tracks, and not in scratch/',
+  installedBoth.code === 0 && npmRuns() === 'ci in demo-4-packages\nci in app\n' && installedBoth.stdout.includes('packages: installed with `npm ci` in the root and app/'),
+  npmWhy(installedBoth),
+)
+const recordedIn = (dir) => (existsSync(join(packaged, dir, DOCTOR_LOCK_MARKER)) ? readFileSync(join(packaged, dir, DOCTOR_LOCK_MARKER), 'utf8') : null)
+const lockHashOf = (dir) => createHash('sha256').update(readFileSync(join(packaged, dir, 'package-lock.json'))).digest('hex')
+check(
+  "it records each install where the doctor's LOCK_MARKER says, so the doctor reads it as current",
+  recordedIn('.') === lockHashOf('.') && recordedIn('app') === lockHashOf('app'),
+  `root=${recordedIn('.')} app=${recordedIn('app')}`,
+)
+check(
+  "it installed exactly the package directories the doctor's packageDirs finds",
+  JSON.stringify(doctorPackageDirs(packaged)) === JSON.stringify(['.', 'app']),
+  JSON.stringify(doctorPackageDirs(packaged)),
+)
+writeFileSync(npmLog, '')
+const installedAgain = quietRun(packaged, [], { STUB_NPM_LOG: npmLog })
+check(
+  'control: run again, with node_modules in both, it runs no npm',
+  installedAgain.code === 0 && npmRuns() === '' && installedAgain.stdout.includes('packages: nothing to install'),
+  npmWhy(installedAgain),
+)
+rmSync(join(packaged, 'app', 'node_modules'), { recursive: true, force: true })
+const notInstalled = quietRun(packaged, ['--no-install'], { STUB_NPM_LOG: npmLog })
+check(
+  'with --no-install it names app/ as not installed, and runs no npm',
+  notInstalled.code === 0 && npmRuns() === '' && notInstalled.stdout.includes('packages: not installed in app/'),
+  npmWhy(notInstalled),
+)
+const appAlone = quietRun(packaged, [], { STUB_NPM_LOG: npmLog })
+check(
+  'it runs `npm ci` in app/ alone when only app/ lacks node_modules',
+  appAlone.code === 0 && npmRuns() === 'ci in app\n' && appAlone.stdout.includes('packages: installed with `npm ci` in app/'),
+  npmWhy(appAlone),
+)
+rmSync(join(packaged, 'app', 'node_modules'), { recursive: true, force: true })
+writeFileSync(npmLog, '')
+const appFails = quietRun(packaged, [], { STUB_NPM_LOG: npmLog, STUB_NPM_FAILS: '1' })
+check(
+  'an `npm ci` that fails in app/ exits 1, names app/, and records no install there',
+  appFails.code === 1 && appFails.stderr.includes('`npm ci` in app/ failed') && recordedIn('app') === null,
+  npmWhy(appFails),
 )
 rmSync(quiet, { recursive: true, force: true })
 

@@ -41,6 +41,32 @@ function sh(command, args, options = {}) {
   return { ok: !result.error && result.status === 0, out: `${result.stdout ?? ''}${result.stderr ?? ''}`.trim(), missing: result.error?.code === 'ENOENT', status: result.status }
 }
 
+/**
+ * Each package directory, as a path from the root: the root when it holds a `package-lock.json`,
+ * then each other directory whose `package-lock.json` Git tracks, such as a product's own. Bootstrap
+ * and `scripts/setup-worktree.mjs` install each, and the probe below reads each. Until 2026-12-20
+ * all three read the root alone: in a Target whose product landed in a directory of its own on
+ * 2026-12-08, a fresh worktree's gates failed the product's jobs with `Cannot find module` until a
+ * person ran `npm ci` there. Git's list, not a walk, so a lockfile under `node_modules`, or one a
+ * session wrote and never added, is no package directory, and no script names a product's
+ * directory. Where it loses: a tracked lockfile kept as a test's fixture is installed like any
+ * other, and it reads npm's lockfile alone, so packages that pnpm or uv installs are not installed.
+ */
+export function packageDirs(root) {
+  const listed = sh('git', ['-C', root, 'ls-files', '-z', '--', 'package-lock.json', '*/package-lock.json'])
+  const tracked = (listed.ok ? listed.out.split('\0') : []).filter((file) => basename(file) === 'package-lock.json').map((file) => dirname(file))
+  return [...new Set(['.', ...tracked])].filter((dir) => existsSync(join(root, dir, 'package-lock.json')))
+}
+
+/** A package directory's lockfile hash, and the hash its last install recorded there, or null. */
+export function lockState(root, dir) {
+  const marker = join(root, dir, LOCK_MARKER)
+  return {
+    want: createHash('sha256').update(readFileSync(join(root, dir, 'package-lock.json'))).digest('hex'),
+    have: existsSync(marker) ? readFileSync(marker, 'utf8').trim() : null,
+  }
+}
+
 /** The pin `mise.toml` gives a tool, or null. */
 export function misePin(root, tool) {
   const text = existsSync(join(root, 'mise.toml')) ? readFileSync(join(root, 'mise.toml'), 'utf8') : ''
@@ -204,11 +230,18 @@ export function probes(root = ROOT, { container = false } = {}) {
     else say('ok', 'toolchain', 'every tool mise.toml pins is installed')
   }
 
-  const lock = join(root, 'package-lock.json')
-  const want = existsSync(lock) ? createHash('sha256').update(readFileSync(lock)).digest('hex') : null
-  const have = existsSync(join(root, LOCK_MARKER)) ? readFileSync(join(root, LOCK_MARKER), 'utf8').trim() : null
+  const { want, have } = existsSync(join(root, 'package-lock.json')) ? lockState(root, '.') : {}
   if (want && want !== have) say('fail', 'checkout', 'node_modules matches package-lock.json', have ? 'installed from another lockfile' : 'no install recorded', '`mise run bootstrap`')
   else say('ok', 'checkout', 'node_modules matches package-lock.json')
+  // Another package directory warns where the root fails: the harness runs from the root's
+  // packages alone, and the product's own gates fail by name on theirs.
+  for (const dir of packageDirs(root).filter((d) => d !== '.')) {
+    const probe = `${dir}/node_modules matches ${dir}/package-lock.json`
+    const state = lockState(root, dir)
+    if (!existsSync(join(root, dir, 'node_modules'))) say('warn', 'checkout', probe, 'not installed', '`mise run bootstrap`')
+    else if (state.want !== state.have) say('warn', 'checkout', probe, state.have ? 'installed from another lockfile' : 'no install recorded', '`mise run bootstrap`')
+    else say('ok', 'checkout', probe)
+  }
 
   const unhooked = HOOK_EVENTS.filter((event) => sh('git', ['-C', root, 'config', '--get', `hook.asdlc-${event}.command`]).out !== `node scripts/git-hooks.mjs ${event}`)
   // The ref hook that holds main and release against a linked worktree (scripts/git-hooks.mjs). Its
@@ -303,6 +336,15 @@ async function selftest() {
     return (...args) => spawnSync(process.execPath, [join(root, 'scripts/doctor.mjs'), ...args], { cwd: root, env, encoding: 'utf8' })
   }
   const lines = (r) => r.stdout.split('\n').filter((l) => /^\[doctor\] (warn|fail|skip)/.test(l))
+  /** Give the scratch checkout `dir/`, with a lockfile Git tracks unless `tracked` is false, and an install recorded from `installedFrom`. */
+  const packageDir = ({ root, git }, dir, { tracked = true, installedFrom = '{}\n' } = {}) => {
+    mkdirSync(join(root, dir), { recursive: true })
+    writeFileSync(join(root, dir, 'package-lock.json'), '{}\n')
+    if (tracked) git('add', `${dir}/package-lock.json`)
+    if (installedFrom === null) return
+    mkdirSync(join(root, dir, 'node_modules'))
+    writeFileSync(join(root, dir, LOCK_MARKER), createHash('sha256').update(installedFrom).digest('hex'))
+  }
   /** Give the scratch checkout a `policy/delivery.json` whose `reviewMode` is `value`. */
   const mode = (root, value) => {
     mkdirSync(join(root, 'policy'), { recursive: true })
@@ -317,6 +359,13 @@ async function selftest() {
       assert.deepEqual(lines(r), [])
       assert.match(r.stdout, /\[doctor\] \d+ ok, 0 warn, 0 fail/)
     }
+  })
+  test('control: a tracked package directory that is installed gets its own ok, and an untracked lockfile gets no probe', () => {
+    const r = fixture((f) => { packageDir(f, 'app/web'); packageDir(f, 'scratch', { tracked: false, installedFrom: null }) })()
+    assert.equal(r.status, 0, r.stdout + r.stderr)
+    assert.deepEqual(lines(r), [])
+    assert.match(r.stdout, /ok +checkout: app\/web\/node_modules matches app\/web\/package-lock\.json/)
+    assert.doesNotMatch(r.stdout, /scratch/)
   })
   test('control: in `solo`, a ruleset that requires the check and no review gets every probe ok', () => {
     const r = fixture(({ root, env }) => { mode(root, 'solo'); env.STUB_GH_RULES = JSON.stringify([CHECK]) })()
@@ -358,6 +407,8 @@ async function selftest() {
     ['a PATH whose node is not the pin', ({ root }) => writeFileSync(join(root, 'mise.toml'), '[tools]\nnode = "1.0.0"\n'), /warn toolchain: the PATH's node is the pinned 1\.0\.0/, 0],
     ['a login shell with no node', ({ root }) => writeFileSync(join(root, '.stub-bin/no-node'), ''), /warn toolchain: the PATH's node is the pinned .* -- a new shell finds no node: node: command not found/, 0],
     ['node_modules from another lockfile', ({ root }) => writeFileSync(join(root, 'package-lock.json'), '{"changed":true}\n'), /fail checkout: node_modules matches package-lock\.json -- installed from another lockfile/],
+    ['a tracked package directory that is not installed', (f) => packageDir(f, 'app', { installedFrom: null }), /warn checkout: app\/node_modules matches app\/package-lock\.json -- not installed; fix: `mise run bootstrap`/, 0],
+    ['a tracked package directory installed from another lockfile', (f) => packageDir(f, 'app', { installedFrom: '{"old":true}\n' }), /warn checkout: app\/node_modules matches app\/package-lock\.json -- installed from another lockfile; fix: `mise run bootstrap`/, 0],
     ['a hook not installed', ({ git }) => git('config', '--unset', 'hook.asdlc-pre-push.command'), /fail checkout: the git hooks are installed -- pre-push not installed/],
     ['the ref hook not installed', ({ git }) => git('config', '--unset', 'hook.asdlc-protect-refs.event'), /fail checkout: the git hooks are installed -- protect-refs not installed/],
     ['no Tracker', ({ root }) => rmSync(join(root, '.beads'), { recursive: true }), /fail tracker: the Tracker is hydrated/],
