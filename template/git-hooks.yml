@@ -89,6 +89,7 @@ pre-push:
         - 'scripts/hooks/**'
         - 'scripts/new-worktree.sh'
         - 'scripts/setup-worktree.mjs'
+        - 'scripts/doctor.mjs'
         - 'scripts/skill-sources.mjs'
         - 'scripts/render-worktree-context.mjs'
         - '.harness/**'

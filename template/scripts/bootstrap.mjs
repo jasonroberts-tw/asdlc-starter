@@ -16,7 +16,9 @@
  *   1. the tools only a person installs: Git's floor, mise, and mise's node first on the PATH
  *      (the PATH check skipped with --container); a fail stops the run
  *   2. the toolchain: `mise install` when a pin is missing (skipped with --container: the image holds it)
- *   3. packages: `npm ci` when package-lock.json's hash differs from the last install's
+ *   3. packages: `npm ci` in each package directory (the root, and each other directory whose
+ *      package-lock.json Git tracks: `packageDirs` in scripts/doctor.mjs) whose lockfile's hash
+ *      differs from its last install's
  *   4. the git hooks, when an entry is missing
  *   5. the Tracker: `bd bootstrap` when it is not hydrated, never `bd init`
  *   6. plugins and installed skills: `scripts/skill-sources.mjs sync`
@@ -30,12 +32,11 @@
  * pre-push hook nor CI; its selftest runs in both.
  */
 import { spawnSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { LOCK_MARKER, format, personProbes } from './doctor.mjs'
+import { LOCK_MARKER, format, lockState, packageDirs, personProbes } from './doctor.mjs'
 
 const SELF = fileURLToPath(import.meta.url)
 const ROOT = resolve(dirname(SELF), '..')
@@ -45,15 +46,18 @@ function env() {
   return Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_') || key.startsWith('GIT_CONFIG_')))
 }
 
-/** Run a command in the checkout, its output passed through; throws, naming it, when it fails. */
-function run(command, args, { quiet = false } = {}) {
-  const result = spawnSync(command, args, { cwd: ROOT, env: env(), stdio: quiet ? 'pipe' : 'inherit', encoding: 'utf8', shell: process.platform === 'win32' })
+/** Run a command in the checkout, or in its directory `dir`, its output passed through; throws, naming it, when it fails. */
+function run(command, args, { quiet = false, dir = '.' } = {}) {
+  const result = spawnSync(command, args, { cwd: join(ROOT, dir), env: env(), stdio: quiet ? 'pipe' : 'inherit', encoding: 'utf8', shell: process.platform === 'win32' })
   if (result.error) throw new Error(`${command} could not start: ${result.error.message}`)
-  if (result.status !== 0) throw new Error(`\`${command} ${args.join(' ')}\` exited ${result.status}${quiet ? `: ${(result.stderr || result.stdout).trim()}` : ''}`)
+  if (result.status !== 0) throw new Error(`\`${command} ${args.join(' ')}\`${dir === '.' ? '' : ` in ${dir}/`} exited ${result.status}${quiet ? `: ${(result.stderr || result.stdout).trim()}` : ''}`)
   return result.stdout ?? ''
 }
 
-const lockHash = () => createHash('sha256').update(readFileSync(join(ROOT, 'package-lock.json'))).digest('hex')
+/** Each package directory whose lockfile differs from the one its last install recorded. */
+const stalePackages = () => packageDirs(ROOT).filter((dir) => { const { want, have } = lockState(ROOT, dir); return want !== have })
+/** ` in the root and app/`, or nothing when the root is the only directory named. */
+const inDirs = (dirs) => (dirs.length === 1 && dirs[0] === '.' ? '' : ` in ${dirs.map((dir) => (dir === '.' ? 'the root' : `${dir}/`)).join(' and ')}`)
 const hookCommand = (event) => spawnSync('git', ['-C', ROOT, 'config', '--get', `hook.asdlc-${event}.command`], { env: env(), encoding: 'utf8' }).stdout.trim()
 /** The event of the ref hook that holds main and release against a linked worktree, or '' when it is not installed. */
 const refHookEvent = () => spawnSync('git', ['-C', ROOT, 'config', '--get', 'hook.asdlc-protect-refs.event'], { env: env(), encoding: 'utf8' }).stdout.trim()
@@ -96,10 +100,13 @@ export function steps({ container = false, warnOnly = false } = {}) {
     },
     {
       name: 'packages',
-      need: () => (existsSync(join(ROOT, 'package-lock.json')) && (existsSync(join(ROOT, LOCK_MARKER)) ? readFileSync(join(ROOT, LOCK_MARKER), 'utf8').trim() : null) !== lockHash() ? 'npm ci' : null),
+      need: () => { const stale = stalePackages(); return stale.length ? `npm ci${inDirs(stale)}` : null },
+      // Each directory's install is recorded as it finishes, so a later one that fails leaves the earlier current.
       act: () => {
-        run('npm', ['ci'])
-        writeFileSync(join(ROOT, LOCK_MARKER), lockHash())
+        for (const dir of stalePackages()) {
+          run('npm', ['ci'], { dir })
+          writeFileSync(join(ROOT, dir, LOCK_MARKER), lockState(ROOT, dir).want)
+        }
       },
     },
     {
@@ -189,7 +196,7 @@ spawnSync('git', ['config', 'hook.asdlc-protect-refs.event', 'reference-transact
     writeFileSync(join(root, 'package-lock.json'), '{}\n')
     writeFileSync(join(root, '.beads/config.yaml'), 'sync.remote: "fixture"\n')
     writeFileSync(join(bin, 'mise'), `#!/bin/sh\n${log('mise')}\n[ "$1" = ls ] && printf "%s" "$STUB_MISE_MISSING"\nexit 0\n`, { mode: 0o755 })
-    writeFileSync(join(bin, 'npm'), `#!/bin/sh\n${log('npm')}\n[ -n "$STUB_NPM_FAILS" ] && exit 1\nmkdir -p node_modules\n`, { mode: 0o755 })
+    writeFileSync(join(bin, 'npm'), `#!/bin/sh\n${log('npm')}\n[ -n "$STUB_NPM_FAILS" ] && exit 1\n[ "$(basename "$PWD")" = "$STUB_NPM_FAILS_IN" ] && exit 1\nmkdir -p node_modules\n`, { mode: 0o755 })
     writeFileSync(join(bin, 'bd'), `#!/bin/sh\n${log('bd')}\n[ -n "$STUB_BD_NOOP" ] && exit 0\nmkdir -p .beads/embeddeddolt\neval "\${STUB_BD:-:}"\n`, { mode: 0o755 })
     writeFileSync(join(bin, 'git'), `#!/bin/sh\n[ "$1" = --version ] && [ -n "$STUB_GIT_VERSION" ] && { echo "git version $STUB_GIT_VERSION"; exit 0; }\nexec "${realGit}" "$@"\n`, { mode: 0o755 })
     // The doctor asks a login shell for node; the machine's own would find its node, not the pin (a CI runner's).
@@ -280,6 +287,41 @@ spawnSync('git', ['config', 'hook.asdlc-protect-refs.event', 'reference-transact
     const changed = fixture(({ env: e }) => { e.STUB_BD = `printf 'sync.remote: "changed"' >.beads/config.yaml` })
     changed.bootstrap()
     assert.equal(changed.config(), 'sync.remote: "changed"')
+  })
+  /** Give the clone `app/`, whose lockfile Git tracks, and `scratch/`, whose lockfile it does not. */
+  const twoPackages = ({ root, env: e }) => {
+    for (const dir of ['app', 'scratch']) {
+      mkdirSync(join(root, dir))
+      writeFileSync(join(root, dir, 'package-lock.json'), '{}\n')
+    }
+    spawnSync('git', ['-C', root, 'add', 'app/package-lock.json'], { env: e })
+  }
+  const npmRuns = (f) => f.log().split('\n').filter((l) => l === 'npm ci').length
+  test('a directory whose lockfile Git tracks is installed and recorded beside the root, an untracked lockfile is left, and a changed lockfile reinstalls its own directory alone', () => {
+    const f = fixture(twoPackages)
+    let r = f.bootstrap('--dry-run')
+    assert.match(r.stdout, /3\. packages: would npm ci in the root and app\/$/m)
+    r = f.bootstrap()
+    assert.equal(r.status, 0, out(r))
+    assert.equal(npmRuns(f), 2)
+    assert.ok(existsSync(join(f.root, LOCK_MARKER)) && existsSync(join(f.root, 'app', LOCK_MARKER)), 'an install was not recorded')
+    assert.ok(!existsSync(join(f.root, 'scratch/node_modules')), 'the untracked lockfile was installed')
+    assert.match(r.stdout, /ok +checkout: app\/node_modules matches app\/package-lock\.json/)
+    assert.match(r.stdout, /\[doctor\] \d+ ok, 0 warn, 0 fail/)
+    writeFileSync(join(f.root, 'app/package-lock.json'), '{"changed":true}\n')
+    r = f.bootstrap()
+    assert.equal(r.status, 0, out(r))
+    assert.match(r.stdout, /3\. packages: npm ci in app\/$/m)
+    assert.equal(npmRuns(f), 1)
+    r = f.bootstrap()
+    assert.match(r.stdout, /3\. packages: nothing to do/)
+  })
+  test('an `npm ci` that fails in a second package directory is named with it, and the root stays recorded', () => {
+    const f = fixture((c) => { twoPackages(c); c.env.STUB_NPM_FAILS_IN = 'app' })
+    const r = f.bootstrap()
+    assert.equal(r.status, 1)
+    assert.match(r.stdout, /\[bootstrap\] fail packages: `npm ci` in app\/ exited 1/)
+    assert.ok(existsSync(join(f.root, LOCK_MARKER)) && !existsSync(join(f.root, 'app', LOCK_MARKER)))
   })
   test('--dry-run prints each step it would take and changes nothing', () => {
     const f = fixture()

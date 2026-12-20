@@ -32,12 +32,12 @@ Git itself refuses a write or a push to `main` or `release` from here, whatever 
 
 ### Packages
 
-**A fresh worktree has no `node_modules`.** `node scripts/setup-worktree.mjs`, the first command here, ran `npm ci`.
-If its summary did not say `packages: installed`, run `npm ci` yourself **before the first `mise run` of the session**:
+**A fresh worktree has no `node_modules`.** `node scripts/setup-worktree.mjs`, the first command here, ran `npm ci` in each package directory.
+If its summary did not say `packages: installed`, run it again **before the first `mise run` of the session**:
 without it the gates and the emitters fail on a missing binary rather than on anything you changed.
 
 `npm ci`, not `npm install` — `package-lock.json` is authoritative and CI installs the same way.
-Once per worktree is enough unless the lockfile changes under you in a rebase.
+Once per worktree is enough unless a lockfile changes in a rebase.
 
 Change a task in `tasks.toml` or a package in a manifest only where the issue or its spec asks for
 it, and add a task with the `add-task` skill. `.worktree/ports.env` holds this worktree's ports and

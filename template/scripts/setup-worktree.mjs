@@ -44,7 +44,11 @@
  *      `scripts/skill-sources.mjs`, with no network.
  *   4. THE BRIEFING, `.worktree/CONTEXT.md`, rendered by this worktree's own
  *      `scripts/render-worktree-context.mjs`, unless one is already there.
- *   5. THE PACKAGES. `npm ci`, when the worktree holds a lockfile and no `node_modules`.
+ *   5. THE PACKAGES. `npm ci` in each package directory that has no `node_modules`: the root when
+ *      it holds a `package-lock.json`, and each other directory whose `package-lock.json` Git
+ *      tracks, such as a product's own (`packageDirs` in `scripts/doctor.mjs` has the rule and the
+ *      incident). It records each install as `scripts/bootstrap.mjs` does, so the doctor reads it
+ *      as current.
  *      `--no-install` leaves it out: `scripts/new-worktree.sh` passes it, because the script can run
  *      on a host for a session that runs in a container, and `node_modules` is platform-native.
  *
@@ -74,8 +78,17 @@
  * Exit 0 when the worktree is set up, 1 when it is not, with the reason.
  */
 import { spawnSync } from 'node:child_process'
-import { appendFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
+
+/**
+ * Where an install records its lockfile's hash, in each package directory: `LOCK_MARKER` in
+ * `scripts/doctor.mjs`, which Bootstrap reads and writes. This file holds a copy, and a copy of
+ * that file's `packageDirs` rule below, because `scripts/hooks/worktree-hooks.selftest.mjs` runs it
+ * with nothing beside it. That selftest holds both copies to the doctor's.
+ */
+const LOCK_MARKER = 'node_modules/.devcontainer-lock-hash'
 
 const TRUNK = process.env.TRUNK_BRANCH || 'main'
 const TRUNK_REMOTE = `origin/${TRUNK}`
@@ -295,13 +308,25 @@ if (rendered.APP_PORT) {
 }
 console.log(`briefing: ${briefing}${rendered.APP_PORT ? '' : ' (already there, kept)'}`)
 
-const needsPackages = existsSync(join(worktree, 'package-lock.json')) && !existsSync(join(worktree, 'node_modules'))
+// Each package directory: the root when it holds a lockfile, then each other directory whose
+// lockfile Git tracks. The rule is `packageDirs` in scripts/doctor.mjs, copied (see LOCK_MARKER).
+const trackedLocks = git(worktree, 'ls-files', '-z', '--', 'package-lock.json', '*/package-lock.json')
+const packageDirs = [...new Set(['.', ...trackedLocks.out.split('\0').filter((file) => basename(file) === 'package-lock.json').map((file) => dirname(file))])]
+  .filter((dir) => existsSync(join(worktree, dir, 'package-lock.json')))
+const uninstalled = packageDirs.filter((dir) => !existsSync(join(worktree, dir, 'node_modules')))
+/** ` in the root and app/`, or nothing when the root is the only directory named. */
+const inDirs = (dirs) => (dirs.length === 1 && dirs[0] === '.' ? '' : ` in ${dirs.map((dir) => (dir === '.' ? 'the root' : `${dir}/`)).join(' and ')}`)
 if (!flags.install) {
-  if (needsPackages) console.log('packages: not installed. The first command there is `node scripts/setup-worktree.mjs`, which runs `npm ci`.')
-} else if (needsPackages) {
-  const npm = spawnSync('npm', ['ci'], { cwd: worktree, env: process.env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, shell: process.platform === 'win32' })
-  if (!logged('npm ci', npm)) fail('`npm ci` failed (the reason is above). The rest of the setup is done: run `npm ci` again once it can reach the registry.')
-  console.log('packages: installed with `npm ci` (its output is in .worktree/setup.log)')
+  if (uninstalled.length) console.log(`packages: not installed${inDirs(uninstalled)}. The first command there is \`node scripts/setup-worktree.mjs\`, which runs \`npm ci\`${inDirs(uninstalled)}.`)
+} else if (uninstalled.length) {
+  for (const dir of uninstalled) {
+    const npm = spawnSync('npm', ['ci'], { cwd: join(worktree, dir), env: process.env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, shell: process.platform === 'win32' })
+    if (!logged(`npm ci${inDirs([dir])}`, npm)) fail(`\`npm ci\`${inDirs([dir])} failed (the reason is above). The rest of the setup is done: run \`npm ci\`${dir === '.' ? '' : ' there'} again once it can reach the registry.`)
+    // Recorded as Bootstrap records it, so the doctor reads this install as current.
+    const lock = createHash('sha256').update(readFileSync(join(worktree, dir, 'package-lock.json'))).digest('hex')
+    if (existsSync(join(worktree, dir, 'node_modules'))) writeFileSync(join(worktree, dir, LOCK_MARKER), lock)
+  }
+  console.log(`packages: installed with \`npm ci\`${inDirs(uninstalled)} (its output is in .worktree/setup.log)`)
 } else {
   console.log('packages: nothing to install')
 }
