@@ -44,8 +44,10 @@ jobs:
           version: 2026.10.0
           sha256: 57ced973f968b8fbab07aa8e32bd7077d4a357e200a22356d98963c723c6de0a
           working_directory: template
+      # No grace here: the Template is where the harness's lockfile is repaired, so it hears on the
+      # day an advisory is published, and Targets get the days of grace to take the repair.
       - name: no lockfile in the Template holds a package version with a known vulnerability
-        run: mise run deps:check
+        run: mise run deps:check --no-grace
       - name: the check for an advisory about to expire holds each of its cases
         if: always()
         run: mise exec -- node --test ../scripts/advisory-expiry.selftest.mjs

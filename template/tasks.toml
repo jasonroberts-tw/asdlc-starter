@@ -67,9 +67,11 @@ description = '''
 Refuses a package version with a known vulnerability in any tracked lockfile or manifest
 osv-scanner reads, checked against osv.dev; a repository with none skips clean and says so. It
 names each tracked file to osv-scanner, whose own walk finds nothing in a linked worktree under
-`.claude/worktrees/`. It reads the network, and an unreachable osv.dev fails it. Without it a
-dependency with a published advisory merges unnoticed, and `npm audit` would not read a Python or
-Go lockfile.'''
+`.claude/worktrees/`. It reads the network, and an unreachable osv.dev fails it. An advisory on the
+root `package-lock.json`, the harness's own, passes with a warning for the first
+`depsHarnessAdvisoryGraceDays` (`policy/tool-settings.json`) after its publish date, and
+`--no-grace` refuses it at once. Without the gate a dependency with a published advisory merges
+unnoticed, and `npm audit` would not read a Python or Go lockfile.'''
 run = "node scripts/check-deps.mjs"
 
 ["deps:selftest"]

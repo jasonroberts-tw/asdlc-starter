@@ -18,6 +18,22 @@
  * A new advisory can land against a lockfile nobody changed. The pre-push job runs only when a
  * lockfile changes, so it misses that advisory; the CI step runs on every pull request, and finds it.
  *
+ * THE HARNESS'S OWN LOCKFILE HAS A GRACE. The root `package-lock.json` holds the harness's packages,
+ * which Deploy copied from the Template and no change in this project chose. An advisory on one of
+ * them is repaired in the Template, and it reached each Target as a refusal of every pull request:
+ * three times in seven weeks, from advisories of 2026-10-23, 2026-12-02 and 2026-12-15. So an
+ * advisory on that file passes, with a warning that names the day the refusal starts, until
+ * `depsHarnessAdvisoryGraceDays` (`policy/tool-settings.json`) have gone by since osv.dev published
+ * it. The count is from the publish date, not from the day this project first saw it, so it needs
+ * no stored state and no project gets longer by not looking. In GitHub Actions the warning is also
+ * an annotation, which the pull request shows. Every other lockfile is the project's own choice and
+ * is refused at once, as is an advisory that carries no publish date. `--no-grace` refuses at once
+ * everywhere: the Template's own job and Deploy pass it, because the Template is where the repair
+ * is made and must hear first. Where it loses: an exploited flaw in a tool the agents run stays
+ * installed, with only a warning, for up to that many days; a project with no pull request in those
+ * days first meets the advisory as a refusal; and an advisory published long ago whose range later
+ * widens to a version held here gets no grace.
+ *
  * THE FAILURE IT EXISTS TO PREVENT. No incident yet: the gate came with the scanner, and its first
  * run refused the Template's own lockfile, whose `qs` 6.15.1 carried three advisories. Were this gate
  * wrong, a dependency with a published advisory would merge unnoticed: every push from an agent's
@@ -27,6 +43,7 @@
  * INVOCATION.
  *
  *   mise run deps:check                          every tracked lockfile and manifest, against osv.dev
+ *   mise run deps:check --no-grace               the same, with no grace for the harness's lockfile
  *   mise run deps:selftest                       (--selftest) each refusal and skip, offline, over scratch repositories
  *   DEPS_CHECK_ROOT=<dir> mise run deps:check    the same gate over a doctored copy
  *
@@ -47,6 +64,7 @@ import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { crc32 } from 'node:zlib'
 import { gitEnv, gitIn, SCRATCH_GIT_ENV } from '../tools/lib/git-env.ts'
+import { POLICY_DIR, copyPolicy, editPolicy, readPolicy } from '../tools/lib/policy.ts'
 
 const SELF = fileURLToPath(import.meta.url)
 const REPO_ROOT = resolve(dirname(SELF), '..')
@@ -56,6 +74,27 @@ const COMMAND_LINE_BUDGET = 24_000
 // osv-scanner's exit when no file it was given is one it reads.
 const NO_PACKAGE_FOUND = 128
 const tail = (text) => (text ?? '').trim().split('\n').slice(-5).join(' | ')
+/** The harness's own lockfile: the root's, which Deploy copied from the Template. */
+const HARNESS_LOCKFILE = 'package-lock.json'
+const GRACE_KEY = 'depsHarnessAdvisoryGraceDays'
+const GRACE_RECORD = `${POLICY_DIR}/tool-settings.json`
+const DAY_MS = 86_400_000
+const dayOf = (ms) => new Date(ms).toISOString().slice(0, 10)
+
+/** The grace, in days, from the policy under `root`. Throws, naming the key, when the policy does not hold it. */
+function graceDaysOf(root) {
+  let policy
+  try {
+    policy = readPolicy(root)
+  } catch (error) {
+    throw new Error(`${POLICY_DIR}/ cannot be read at ${join(root, POLICY_DIR)}: ${error.message}`)
+  }
+  const days = policy[GRACE_KEY]
+  if (!Number.isInteger(days) || days < 0 || typeof policy[`${GRACE_KEY}Means`] !== 'string') {
+    throw new Error(`${GRACE_RECORD} has no whole-number \`${GRACE_KEY}\` of 0 or more with a \`${GRACE_KEY}Means\` beside it, so the grace for the harness's lockfile is unknown`)
+  }
+  return days
+}
 
 /** `files`, in runs whose joined length stays inside one command line. */
 function batches(files) {
@@ -72,8 +111,12 @@ function batches(files) {
   return out
 }
 
-/** What osv-scanner finds in the tracked files under `root`: `pass`, `skip` or `fail`, with the lines that say why. */
-function runCheck(root, { args = [], env = {} } = {}) {
+/**
+ * What osv-scanner finds in the tracked files under `root`: `pass`, `skip` or `fail`, with the lines
+ * that say why, and a warning for each advisory on the harness's lockfile that `graceDays` still
+ * covers at `now`.
+ */
+function runCheck(root, { args = [], env = {}, graceDays = 0, now = Date.now() } = {}) {
   let files
   try {
     files = gitIn(root)(['ls-files', '-z']).split('\0').filter((file) => file && existsSync(join(root, file)))
@@ -82,6 +125,7 @@ function runCheck(root, { args = [], env = {} } = {}) {
   }
   const packages = []
   const findings = []
+  const graced = []
   let sources = 0
   for (const batch of batches(files)) {
     const run = spawnSync('osv-scanner', ['scan', 'source', '--format=json', '--all-packages', ...args, '--', ...batch], {
@@ -100,7 +144,7 @@ function runCheck(root, { args = [], env = {} } = {}) {
     if ((run.status !== 0 && run.status !== 1) || !Array.isArray(report?.results)) {
       return { status: 'fail', lines: [`osv-scanner exited ${run.status}, so the dependencies were not checked: ${tail(run.stderr)}`] }
     }
-    const before = findings.length
+    const before = findings.length + graced.length
     for (const result of report.results) {
       sources++
       // osv-scanner names a file by its real path, which differs where the root's path has a symlink.
@@ -108,28 +152,61 @@ function runCheck(root, { args = [], env = {} } = {}) {
       for (const { package: pkg, groups = [], vulnerabilities = [] } of result.packages ?? []) {
         packages.push(pkg)
         if (vulnerabilities.length === 0) continue
-        const ids = groups.length > 0 ? groups.map((group) => group.ids.join('/')) : vulnerabilities.map((v) => v.id)
-        findings.push(`${file}: ${pkg.ecosystem} ${pkg.name}@${pkg.version}: ${ids.join(', ')}`)
+        const published = new Map(vulnerabilities.map((v) => [v.id, Date.parse(v.published ?? '')]))
+        const where = `${file}: ${pkg.ecosystem} ${pkg.name}@${pkg.version}`
+        const refused = []
+        for (const ids of groups.length > 0 ? groups.map((group) => group.ids) : vulnerabilities.map((v) => [v.id])) {
+          // A group's first publication. One advisory with no date makes it NaN, which is before no day, so it is refused.
+          const first = Math.min(...ids.map((id) => published.get(id) ?? NaN))
+          const until = first + graceDays * DAY_MS
+          if (file === HARNESS_LOCKFILE && now < until) graced.push(`${where}: ${ids.join('/')}, published ${dayOf(first)}; this gate refuses it from ${dayOf(until)}`)
+          else refused.push(ids.join('/'))
+        }
+        if (refused.length > 0) findings.push(`${where}: ${refused.join(', ')}`)
       }
     }
-    if (run.status === 1 && findings.length === before) {
+    if (run.status === 1 && findings.length + graced.length === before) {
       return { status: 'fail', lines: [`osv-scanner exited 1 and reported no vulnerable package, so its result is unknown: ${tail(run.stderr)}`] }
     }
   }
-  if (findings.length > 0) return { status: 'fail', lines: findings }
+  if (findings.length > 0) return { status: 'fail', lines: findings, warnings: graced }
   if (sources === 0) return { status: 'skip', lines: [`none of the ${files.length} tracked file(s) is a lockfile or manifest osv-scanner reads, so nothing to check`] }
-  return { status: 'pass', lines: [`${packages.length} package(s) in ${sources} file(s), and no known vulnerability`] }
+  const none = graced.length > 0 ? `no known vulnerability but the ${graced.length} inside the ${graceDays}-day grace on ${HARNESS_LOCKFILE}` : 'no known vulnerability'
+  return { status: 'pass', lines: [`${packages.length} package(s) in ${sources} file(s), and ${none}`], warnings: graced }
+}
+
+/** What the gate prints for a result, and its exit. `github` adds an annotation per warning, which a pull request shows. */
+function render({ status, lines, warnings = [] }, { github = false } = {}) {
+  const out = []
+  const err = []
+  if (status === 'fail') {
+    err.push(`deps: refused, ${lines.length} problem(s).\n`, ...lines.map((line) => `  - ${line}`))
+    err.push('\nMove each package to a version osv.dev names as fixed, or accept an advisory in an `osv-scanner.toml` beside its lockfile, with a reason and an `ignoreUntil` date.')
+  } else {
+    out.push(`deps: ${status === 'skip' ? 'skipped, ' : ''}${lines[0]}.`)
+  }
+  if (warnings.length > 0) {
+    err.push(`${status === 'fail' ? '\n' : ''}deps: warning, ${warnings.length} advisory(ies) on the harness's own lockfile, each inside its grace.\n`, ...warnings.map((line) => `  - ${line}`))
+    err.push("\nThe Template repairs its own lockfile. Take that repair, or move the package to a fixed version, before the day each line names.")
+    if (github) for (const line of warnings) out.push(`::warning file=${HARNESS_LOCKFILE},title=A dependency advisory inside its grace::${line}`)
+  }
+  return { code: status === 'fail' ? 1 : 0, out, err }
 }
 
 function main() {
-  const { status, lines } = runCheck(ROOT)
-  if (status === 'fail') {
-    console.error(`deps: refused, ${lines.length} problem(s).\n`)
-    for (const line of lines) console.error(`  - ${line}`)
-    console.error('\nMove each package to a version osv.dev names as fixed, or accept an advisory in an `osv-scanner.toml` beside its lockfile, with a reason and an `ignoreUntil` date.')
-    process.exit(1)
+  let graceDays = 0
+  if (!process.argv.includes('--no-grace')) {
+    try {
+      graceDays = graceDaysOf(REPO_ROOT)
+    } catch (error) {
+      console.error(`deps: refused. ${error.message}.`)
+      process.exit(1)
+    }
   }
-  console.log(`deps: ${status === 'skip' ? 'skipped, ' : ''}${lines[0]}.`)
+  const { code, out, err } = render(runCheck(ROOT, { graceDays }), { github: process.env.GITHUB_ACTIONS === 'true' })
+  for (const line of out) console.log(line)
+  for (const line of err) console.error(line)
+  process.exit(code)
 }
 
 /* --------------------------------------------------------------------------------- selftest ----- */
@@ -177,18 +254,26 @@ function zip(files) {
   return Buffer.concat([...parts, listing, end])
 }
 
-/** osv-scanner's local database, holding one advisory: every version of the fixture package below 1.0.1. */
-function database(base) {
+/** When the fixture advisory was published, and the time `days` after it. */
+const PUBLISHED = '2026-10-10T00:00:00Z'
+const after = (days) => Date.parse(PUBLISHED) + days * DAY_MS
+
+/**
+ * osv-scanner's local database under `base/<name>`, holding one advisory: every version of the
+ * fixture package below 1.0.1, published at `published`, or with no publish date when that is null.
+ */
+function database(base, name = 'db', published = PUBLISHED) {
   const advisory = {
     schema_version: '1.6.0',
     id: ADVISORY,
     modified: '2026-10-16T00:00:00Z',
+    ...(published ? { published } : {}),
     summary: 'A fixture advisory for the dependency gate selftest',
     affected: [{ package: { ecosystem: 'npm', name: PACKAGE }, ranges: [{ type: 'SEMVER', events: [{ introduced: '0' }, { fixed: '1.0.1' }] }] }],
   }
   // `osv-scalibr/`, which osv-scanner 2.6.0 reads, and not the `osv-scanner/` its offline-mode
   // documentation names; a move of it fails the control, which names its package count.
-  const dir = join(base, 'db')
+  const dir = join(base, name)
   mkdirSync(join(dir, 'osv-scalibr/npm'), { recursive: true })
   writeFileSync(join(dir, 'osv-scalibr/npm/all.zip'), zip({ [`${ADVISORY}.json`]: JSON.stringify(advisory) }))
   return dir
@@ -248,6 +333,38 @@ function cases(port) {
       },
       expect: /^2 package\(s\) in 1 file\(s\), and no known vulnerability$/,
     },
+    {
+      name: "inside the grace, an advisory on the harness's lockfile passes, and a warning names the day the refusal starts",
+      grace: { graceDays: 7, now: after(3) },
+      tracked: { 'package-lock.json': lockfile('1.0.0') },
+      expect: /^2 package\(s\) in 1 file\(s\), and no known vulnerability but the 1 inside the 7-day grace on package-lock\.json$/,
+      warn: /^package-lock\.json: npm selftest-vulnerable@1\.0\.0: OSV-SELFTEST-1, published 2026-10-10; this gate refuses it from 2026-10-17$/,
+    },
+    {
+      name: 'on the day the grace ends, the same advisory is refused',
+      grace: { graceDays: 7, now: after(7) },
+      tracked: { 'package-lock.json': lockfile('1.0.0') },
+      refuse: /^package-lock\.json: npm selftest-vulnerable@1\.0\.0: OSV-SELFTEST-1$/,
+    },
+    {
+      name: "inside the grace, an advisory on a product's lockfile is refused at once",
+      grace: { graceDays: 7, now: after(3) },
+      tracked: { 'package-lock.json': lockfile('1.0.1'), 'app/package-lock.json': lockfile('1.0.0') },
+      refuse: /^app\/package-lock\.json: npm selftest-vulnerable@1\.0\.0: OSV-SELFTEST-1$/,
+    },
+    {
+      name: 'an advisory with no publish date gets no grace',
+      grace: { graceDays: 7, now: after(3) },
+      undated: true,
+      tracked: { 'package-lock.json': lockfile('1.0.0') },
+      refuse: /^package-lock\.json: npm selftest-vulnerable@1\.0\.0: OSV-SELFTEST-1$/,
+    },
+    {
+      name: 'a grace of 0 days, which --no-grace sets, refuses inside the 7 days',
+      grace: { graceDays: 0, now: after(3) },
+      tracked: { 'package-lock.json': lockfile('1.0.0') },
+      refuse: /^package-lock\.json: npm selftest-vulnerable@1\.0\.0: OSV-SELFTEST-1$/,
+    },
     { name: 'no lockfile skips clean, and says so', tracked: { 'README.md': '# fixture\n' }, skip: /^none of the 1 tracked file\(s\) is a lockfile or manifest osv-scanner reads, so nothing to check$/ },
     {
       name: 'an unreachable osv.dev fails, and is no skip',
@@ -287,16 +404,18 @@ async function selftest() {
   const results = []
   try {
     const db = database(base)
+    const undated = database(base, 'db-undated', null)
     const all = cases(await closedPort())
     for (const c of all) {
       const dir = fixture(base, c)
       // The local database's directory goes to every case, so the online one cannot fall back to it.
-      const { status, lines } = runCheck(dir, { args: c.mode.args, env: { OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY: db, ...c.mode.env } })
-      const said = lines.join(' | ')
+      const { status, lines, warnings = [] } = runCheck(dir, { args: c.mode.args, env: { OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY: c.undated ? undated : db, ...c.mode.env }, ...c.grace })
+      const said = [...lines, ...warnings.map((line) => `warning: ${line}`)].join(' | ')
       const [want, reason] = c.refuse ? ['fail', c.refuse] : c.skip ? ['skip', c.skip] : ['pass', c.expect]
       let problem = null
       if (status !== want) problem = `${status}, not ${want}: ${said}`
       else if (!lines.some((line) => reason.test(line))) problem = `${status}, but not for that reason: ${said}`
+      else if (c.warn ? !(warnings.length === 1 && c.warn.test(warnings[0])) : warnings.length > 0) problem = `${status}, but its warnings are not the ones expected: ${said}`
       results.push({ name: c.name, ok: problem === null, detail: problem ?? `${{ pass: 'passes', skip: 'skips', fail: 'fails' }[status]} for that reason` })
       if (c.name.startsWith('control') && problem) {
         console.error(`selftest: the undoctored fixture does not pass, so no case can be trusted: ${problem}`)
@@ -311,6 +430,34 @@ async function selftest() {
     })
     const ok = end.status === 0 && /^deps: skipped, none of the 1 tracked file\(s\)/.test(end.stdout)
     results.push({ name: 'DEPS_CHECK_ROOT points the gate at a copy', ok, detail: ok ? 'exits 0, and says it skipped' : `exited ${end.status}: ${end.stdout}${end.stderr}` })
+
+    // What a run prints: a pass with a warning exits 0 and, in GitHub Actions, annotates; a refusal
+    // beside a warning exits 1 and prints both.
+    const warning = 'package-lock.json: npm a@1.0.0: X-1, published 2026-10-10; this gate refuses it from 2026-10-17'
+    const passed = render({ status: 'pass', lines: ['2 package(s) in 1 file(s), and no known vulnerability but the 1 inside the 7-day grace on package-lock.json'], warnings: [warning] }, { github: true })
+    const plain = render({ status: 'pass', lines: ['x'], warnings: [warning] })
+    const annotated = passed.code === 0 && passed.out.includes(`::warning file=package-lock.json,title=A dependency advisory inside its grace::${warning}`) && passed.err.includes(`  - ${warning}`) && !plain.out.some((line) => line.startsWith('::'))
+    results.push({ name: 'a pass with a warning exits 0, prints the warning, and annotates it in GitHub Actions alone', ok: annotated, detail: annotated ? 'printed, and annotated there alone' : JSON.stringify({ passed, plain }) })
+    const both = render({ status: 'fail', lines: ['app/package-lock.json: npm b@1.0.0: X-2'], warnings: [warning] })
+    const bothOk = both.code === 1 && both.err.includes('  - app/package-lock.json: npm b@1.0.0: X-2') && both.err.includes(`  - ${warning}`)
+    results.push({ name: 'a refusal beside a warning exits 1 and prints both', ok: bothOk, detail: bothOk ? 'both printed' : JSON.stringify(both) })
+
+    // The grace comes from the policy, and a policy without it is refused, not read as 0 or as forever.
+    const policed = join(base, 'policy-fixture')
+    copyPolicy(REPO_ROOT, policed)
+    const held = graceDaysOf(policed)
+    editPolicy(policed, (constants) => { delete constants[GRACE_KEY] })
+    let missing = null
+    try {
+      graceDaysOf(policed)
+    } catch (error) {
+      missing = error.message
+    }
+    const policyOk = Number.isInteger(held) && held >= 0 && /has no whole-number `depsHarnessAdvisoryGraceDays`/.test(missing ?? '')
+    results.push({ name: 'the grace is read from the policy, and a policy without the key is refused', ok: policyOk, detail: policyOk ? `${held} day(s) read, and the missing key named` : `read ${held}; without the key: ${missing}` })
+    const noKey = spawnSync(process.execPath, [SELF, '--no-grace'], { env: { ...process.env, DEPS_CHECK_ROOT: join(base, slug(all.find((c) => c.skip).name)) }, encoding: 'utf8' })
+    const flagOk = noKey.status === 0 && /^deps: skipped, /.test(noKey.stdout)
+    results.push({ name: '--no-grace runs the gate', ok: flagOk, detail: flagOk ? 'exits 0 over the case with no lockfile' : `exited ${noKey.status}: ${noKey.stdout}${noKey.stderr}` })
   } finally {
     rmSync(base, { recursive: true, force: true })
   }

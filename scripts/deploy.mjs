@@ -75,11 +75,12 @@ function argumentsOf(args) {
 // The gate's own output names each refused package or why it could not run, so it is passed on whole.
 function checkTemplateDependencies() {
   const check = process.env.DEPLOY_DEPS_CHECK || join(source, 'template/scripts/check-deps.mjs')
-  const result = spawnSync(process.execPath, [check], { cwd: join(source, 'template'), encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 })
+  // No grace: a lockfile the gate only warns of today would refuse the Target's pull requests within days.
+  const result = spawnSync(process.execPath, [check, '--no-grace'], { cwd: join(source, 'template'), encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 })
   if (!result.error && result.status === 0) return
   const output = result.error?.message || [result.stdout, result.stderr].map((text) => text.trim()).filter(Boolean).join('\n') || 'exit ' + result.status
   throw new Error("the Template's dependency check did not pass, so the Target's trunk would fail its first pull request:\n" + output +
-    "\nRepair the Template first (`mise run deps:check` in template/), or pass --skip-deps-check to Deploy it as it is.")
+    "\nRepair the Template first (`mise run deps:check --no-grace` in template/), or pass --skip-deps-check to Deploy it as it is.")
 }
 function preflightTarget(target) {
   if (!existsSync(target) || !lstatSync(target).isDirectory()) throw new Error('Target is not a git repository directory')
