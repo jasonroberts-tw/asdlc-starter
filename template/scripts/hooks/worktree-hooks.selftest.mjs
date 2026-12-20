@@ -1336,5 +1336,70 @@ for (const { event, command } of hookCommands) {
   }
 }
 
+/* ---------------------------------------------------------------------------------------------
+ * setup-worktree: what a passing setup prints, and what a failing one does.
+ *
+ * A passing setup prints its summary and keeps what its steps printed in `.worktree/setup.log`, so
+ * that a session has no reason to pipe it. A failing step's output must still reach the terminal,
+ * or the reason for the failure is in a file the session was never told to open. The deadline is
+ * printed only where a run sets LIFETIME_HOURS. `npm` is a stub that prints what the real one does
+ * and makes `node_modules`, so the case needs no registry.
+ * --------------------------------------------------------------------------------------------- */
+console.log('setup-worktree: a passing setup prints its summary alone')
+const quiet = mkdtempSync(join(tmpdir(), 'wt-quiet-'))
+const quietPrimary = join(quiet, 'primary')
+const quietOrigin = join(quiet, 'origin.git')
+const quietBin = join(quiet, 'bin')
+execFileSync('git', ['init', '-q', '--bare', '-b', 'main', quietOrigin], { env: GIT_ENV })
+execFileSync('git', ['init', '-q', '-b', 'main', quietPrimary], { env: GIT_ENV })
+mkdirSync(join(quietPrimary, 'scripts'))
+mkdirSync(join(quietPrimary, '.harness'))
+mkdirSync(quietBin)
+copyAdapters(quietPrimary)
+copyFileSync(RENDERER, join(quietPrimary, 'scripts', 'render-worktree-context.mjs'))
+copyFileSync(SETUP_SCRIPT, join(quietPrimary, 'scripts', 'setup-worktree.mjs'))
+writeFileSync(join(quietPrimary, '.harness', 'worktree-CONTEXT.md.tmpl'), 'a briefing for {{BRANCH}}\n')
+writeFileSync(join(quietPrimary, 'package-lock.json'), '{}\n')
+writeFileSync(join(quietPrimary, '.gitignore'), '.worktree/\nnode_modules/\n.claude/\n')
+git(quietPrimary, 'add', '.')
+git(quietPrimary, ...AS, 'commit', '-qm', 'a project with a lockfile')
+git(quietPrimary, 'remote', 'add', 'origin', quietOrigin)
+git(quietPrimary, 'push', '-q', 'origin', 'main')
+writeFileSync(
+  join(quietBin, 'npm'),
+  '#!/bin/sh\necho "git-hooks --prepare: unchanged hook.asdlc-pre-push.command"\necho "added 219 packages in 3s"\n' +
+    '[ -n "$STUB_NPM_FAILS" ] && { echo "npm error code ETARGET" >&2; exit 1; }\nmkdir -p node_modules\n',
+  { mode: 0o755 },
+)
+/** Set up a fresh worktree `name` of the quiet project, with the stub npm first on the PATH. */
+function quietSetUp(name, env = {}) {
+  const path = join(quietPrimary, '.claude', 'worktrees', name)
+  git(quietPrimary, 'worktree', 'add', '-q', '-b', `agent/${name}`, path, 'origin/main')
+  const base = { ...GIT_ENV, PATH: [quietBin, process.env.PATH].join(delimiter) }
+  delete base.LIFETIME_HOURS
+  const r = spawnSync(process.execPath, ['scripts/setup-worktree.mjs'], { cwd: path, env: { ...base, ...env }, encoding: 'utf8' })
+  const log = join(path, '.worktree', 'setup.log')
+  return { code: r.status ?? 1, stdout: r.stdout ?? '', stderr: r.stderr ?? '', log: existsSync(log) ? readFileSync(log, 'utf8') : '' }
+}
+const NPM_NOISE = ['git-hooks --prepare: unchanged', 'added 219 packages']
+const quietPass = quietSetUp('demo-1-quiet')
+check('control: a setup whose `npm ci` passes exits 0 and says the packages are installed', quietPass.code === 0 && quietPass.stdout.includes('packages: installed with `npm ci`'), `code=${quietPass.code} ${JSON.stringify(quietPass.stderr.slice(0, 300))}`)
+check(
+  'it prints none of what `npm ci` printed, and eight lines at most',
+  NPM_NOISE.every((line) => !(quietPass.stdout + quietPass.stderr).includes(line)) && quietPass.stdout.trim().split('\n').length <= 8,
+  JSON.stringify(quietPass.stdout + quietPass.stderr),
+)
+check('what `npm ci` printed is in .worktree/setup.log', NPM_NOISE.every((line) => quietPass.log.includes(line)), JSON.stringify(quietPass.log))
+check('with no LIFETIME_HOURS it prints no deadline', !/^deadline:/m.test(quietPass.stdout), JSON.stringify(quietPass.stdout))
+const quietTimed = quietSetUp('demo-2-timed', { LIFETIME_HOURS: '3' })
+check('control: a run that sets LIFETIME_HOURS is given its deadline', quietTimed.code === 0 && /^deadline: /m.test(quietTimed.stdout), JSON.stringify(quietTimed.stdout))
+const quietFail = quietSetUp('demo-3-failing', { STUB_NPM_FAILS: '1' })
+check(
+  'a setup whose `npm ci` fails exits 1 and prints what `npm ci` printed, its error included',
+  quietFail.code === 1 && quietFail.stderr.includes('added 219 packages') && quietFail.stderr.includes('npm error code ETARGET') && quietFail.stderr.includes('`npm ci` failed'),
+  `code=${quietFail.code} ${JSON.stringify(quietFail.stderr.slice(0, 400))}`,
+)
+rmSync(quiet, { recursive: true, force: true })
+
 console.log(failures === 0 ? '\nall worktree hook checks passed' : `\n${failures} check(s) failed`)
 process.exit(failures === 0 ? 0 : 1)
