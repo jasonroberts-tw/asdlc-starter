@@ -195,6 +195,16 @@ test('Deploy refuses a Template its dependency gate refuses, before copying, and
   assert.equal(git(f.target, 'rev-parse', 'main'), git(f.origin, 'rev-parse', 'main'))
 })
 
+test('Deploy runs the dependency gate with no grace, so a lockfile the gate only warns of is refused', (t) => {
+  const f = fixture(t)
+  const seen = join(stubs, 'no-grace-args.json')
+  const check = join(stubs, 'records-args.mjs')
+  writeFileSync(check, `import { writeFileSync } from 'node:fs'\nwriteFileSync(${JSON.stringify(seen)}, JSON.stringify(process.argv.slice(2)))\n`)
+  const result = deploy(f, [], source, { DEPLOY_DEPS_CHECK: check })
+  assert.equal(result.status, 0, result.stdout + result.stderr)
+  assert.deepEqual(JSON.parse(readFileSync(seen, 'utf8')), ['--no-grace'])
+})
+
 test('Deploy runs the Template\'s own dependency gate when nothing names another', (t) => {
   const f = fixture(t)
   // A PATH that holds git and nothing else, so the real gate starts and finds no osv-scanner.

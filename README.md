@@ -124,6 +124,12 @@ GitHub repository gets neither check from GitHub without Advanced Security, and 
 not run before a push. Decision records [0003](docs/adr/0003-scan-secrets-and-dependencies.md)
 and [0004](docs/adr/0004-scan-secrets-with-betterleaks.md) explain the choice of tools.
 
+An advisory on the harness's own lockfile, the root `package-lock.json`, is repaired in the
+Template and not in the Target. So in a Target the dependency gate warns of it for 7 days from its
+publish date, and refuses it after that. An advisory on any other lockfile is refused at once.
+This repository's own job and Deploy give no grace. Decision record
+[0010](docs/adr/0010-a-harness-advisory-warns-for-seven-days.md) has the reasons.
+
 ### A shared Tracker for all work
 
 Every task is an issue in the Tracker, a beads (`bd`) database shared through origin. `bd ready` is

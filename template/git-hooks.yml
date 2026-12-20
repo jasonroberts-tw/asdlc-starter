@@ -217,6 +217,8 @@ pre-push:
         - '**/osv-scanner.toml'
         - 'scripts/check-deps.mjs'
         - 'tools/lib/git-env.ts'
+        - 'tools/lib/policy.ts'
+        - 'policy/**'
         - 'mise.toml'
         - 'tasks.toml'
       run: mise run deps:check
@@ -224,6 +226,8 @@ pre-push:
       glob:
         - 'scripts/check-deps.mjs'
         - 'tools/lib/git-env.ts'
+        - 'tools/lib/policy.ts'
+        - 'policy/**'
         - 'mise.toml'
         - 'tasks.toml'
       run: mise run deps:selftest
