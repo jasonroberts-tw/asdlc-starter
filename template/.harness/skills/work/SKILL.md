@@ -71,7 +71,8 @@ task.
 - **Story.** The feature's spec on `origin/main` says `Design approved`; without that, stop. In an
   existing codebase, `mise run gates` is green before the feature's first story; if it is not,
   report and wait. When the story's protected tests do not exist yet, write them from the spec's test
-  plan, list each in `protectedTestsFile` (`policy/delivery.json`) as `<path> <issue id>`, and commit
+  plan, list each in `protectedTestsFile` (`policy/delivery.json`) as `<path> <issue id>`, at its place in
+  path order, and commit
   both before any implementation code. Then implement
   test-first with unit tests: red, green, refactor, running the module's unit tests after each green
   step. Make those tests pass without weakening them. One that was written wrong is corrected in a
