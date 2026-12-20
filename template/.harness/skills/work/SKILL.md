@@ -87,7 +87,12 @@ task.
 - **Harness task.** A `task` with no feature above it, and no `asset:product` label, is worked as
   written: its acceptance criteria stand in for a spec. A `task` with no feature that carries
   `asset:product` is product work that skipped the feature track. Stop and ask the operator, or, in
-  an autonomous session, say so in a note and leave it open.
+  an autonomous session, say so in a note and leave it open. Where `mise run template:origin <file>`
+  says a file the fix changes is as Deploy wrote it, the defect is the Template's, and every other
+  project keeps it until the Template hears. Fix it here, and draft an issue for the Template in
+  the pull request's body, under `## For the Template`: the file's path, the Template commit, the
+  defect and the fix, and no name or detail of this project, since that repository may be public.
+  The operator files it.
 
 Stage every file the change adds (`git add`) before the gates run: a new file not yet added passes
 the citations gate unread. Run `mise run gates`, the build check here.  

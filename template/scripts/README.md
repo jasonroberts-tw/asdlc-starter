@@ -24,3 +24,4 @@ on it: where a row here and a header disagree, the header wins and the row is co
 | `render-worktree-context.mjs` | Allocates a worktree's ports and renders its briefing, `.worktree/CONTEXT.md`. |
 | `setup-worktree.mjs` | Sets up the worktree it runs in, as a session's first command there: names the branch `agent/<name>`, sets the App's bot account as the commit identity, copies the installed skills, renders the briefing and runs `npm ci` in each package directory (the root, and each other directory whose `package-lock.json` Git tracks). |
 | `skill-sources.mjs` | Holds `policy/skill-sources.json` to its rules, and makes a machine's plugins and installed skills match it. |
+| `template-origin.mjs` | Says whether the trunk holds a file as Deploy wrote it, by the Deploy record's digest, so a session can tell a defect of the Template from one of this project (`mise run template:origin <file>`). |

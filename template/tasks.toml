@@ -246,6 +246,22 @@ its line and exit, beside a control every probe passes on the host and in the co
 a probe could go quietly green over the drift it exists to report.'''
 run = "node scripts/doctor.mjs --selftest"
 
+["template:origin"]
+description = '''
+Says, for each file named, whether the trunk holds it as Deploy wrote it, by the digest in the Deploy
+record (`.harness/deploy.json`): a defect in such a file is the Template's, and the `work` skill's
+harness-task track has a session draft an issue for the Template. A file this project changed, or one
+Deploy never wrote, is this project's. A project with no record says so.'''
+run = "node scripts/template-origin.mjs"
+
+["template:origin:selftest"]
+description = '''
+`scripts/template-origin.mjs`, negative-tested over scratch repositories: a file as Deployed, one
+changed and pushed, one being changed in the working tree, one Deploy never wrote, one the trunk no
+longer holds, a project with no record and a record that does not parse. Without it the script could
+call a file this project changed the Template's, and send the Template a defect it does not have.'''
+run = "node scripts/template-origin.mjs --selftest"
+
 ["skills:check"]
 description = '''
 Refuses a row of `policy/skill-sources.json` that its `gatedBy` lists: an enabled plugin with no
