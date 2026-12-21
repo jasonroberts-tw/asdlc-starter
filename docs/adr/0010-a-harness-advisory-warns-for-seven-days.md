@@ -14,7 +14,7 @@ The operator made this call on 2026-12-18, against the recommendation of the rep
 - **Never refuse on the root lockfile.** Rejected: nobody has to read a warning, so a harness package with a known flaw would stay in every Target.
 - **Count the 7 days from the day the Target first saw the advisory.** Rejected: that needs stored state, and a Target would get longer by not looking.
 - **Give the Template's own job and Deploy the same grace.** Rejected: the Template would hear 7 days late, and Deploy would copy a lockfile that refuses the Target's pull requests within days.
-- **Also file an issue while the gate warns.** Not decided. The option put to the operator did not include it, so the gate files none.
+- **Also file an issue while the gate warns.** Rejected by the operator on 2026-12-20. The gate files none.
 
 ## Consequences
 

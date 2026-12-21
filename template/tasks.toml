@@ -233,8 +233,8 @@ description = '''
 Probes this machine's setup and changes nothing: Git's floor, mise and its pins, the PATH's node,
 each package directory's node_modules against its lockfile, the git hooks, the Tracker, the plugins and installed skills
 against `policy/skill-sources.json`, the product's own probe (`product:probe`, when this file
-defines it), and whether GitHub holds a pull request into `main` for verify's
-check and, where `reviewMode` is `approval`, an approving review; with `--container`, the GitHub App's token and the commit identity.
+defines it), whether GitHub holds a pull request into `main` for verify's
+check and, where `reviewMode` is `approval`, an approving review, and on the host whether Dependabot security updates are on; with `--container`, the GitHub App's token and the commit identity.
 One line per probe, each warn and fail naming its fix, and each skip why; exits 1 on a fail. It reads
 the machine and GitHub, so no hook or CI job runs it.'''
 run = "node scripts/doctor.mjs"

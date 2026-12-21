@@ -1,5 +1,7 @@
 # The secrets gate runs Betterleaks in place of gitleaks
 
+**Status:** `0011-a-target-turns-on-dependabot-security-updates.md` ends the two-week wait in the pin rule this record names. The rest of this record stands.
+
 `secrets:check` runs Betterleaks 1.9.0 where it ran gitleaks 8.30.1, which `0003-scan-secrets-and-dependencies.md` chose on 2026-10-16. Everything else 0003 decided stands: the gate's scopes, its tiers, its selftest and the dependency gate. gitleaks' README says it is feature complete and ships security fixes only, so its rules stop growing, and a token format a provider introduces later goes unflagged. Betterleaks is its successor, maintained by gitleaks' original author, and its rules still grow. The operator chose the swap on 2026-10-17.
 
 ## Considered Options

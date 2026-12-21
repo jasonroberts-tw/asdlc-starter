@@ -194,14 +194,46 @@ function reviewMode(root) {
  * this repository public". That is said in plain words, because the quoted error reads as a
  * passing fault, and nothing on GitHub holds a merge there.
  */
+/** Origin's URL, and its `owner/repository` when it is on GitHub. */
+function githubOrigin(root) {
+  const origin = sh('git', ['-C', root, 'remote', 'get-url', 'origin'])
+  return { origin, repo: origin.ok && /^(?:https:\/\/(?:[^@/]+@)?|ssh:\/\/git@|git@)github\.com[:/]([^/]+\/[^/]+?)(?:\.git)?\/?$/.exec(origin.out)?.[1] }
+}
+
+/**
+ * Whether GitHub's Dependabot security updates are on for the repository, so that a repair to the
+ * harness's lockfile arrives as a pull request. The dependency gate passes an advisory on that
+ * lockfile for `depsHarnessAdvisoryGraceDays`, with a warning, and then refuses it; without the
+ * pull request, the only thing a project gets in those days is the warning. Tried on 2026-12-18 on
+ * a private repository on GitHub's free plan: 80 seconds after it was turned on, Dependabot opened
+ * the pull request that repaired the one advisory with a fixed release. It is a repository setting,
+ * which Deploy cannot write, so this warns and names the two commands. GitHub answers
+ * `{"enabled":false}` to a login with administration rights, and 403 or 404 to one without, which
+ * is a skip. It says nothing where `trunkRules` already says why GitHub cannot be asked. On the
+ * host alone: the App's token in the container holds no administration right.
+ * (https://docs.github.com/en/rest/repos/repos, "Check if Dependabot security updates are enabled
+ * for a repository"; read 2026-12-20.)
+ */
+function securityUpdates(root) {
+  const probe = 'Dependabot security updates are on'
+  const { repo } = githubOrigin(root)
+  if (!repo) return []
+  const answer = sh('gh', ['api', `repos/${repo}/automated-security-fixes`], { timeout: 15_000 })
+  if (!answer.ok) return /\(HTTP 40[34]\)/.test(answer.out) ? [['skip', 'github', probe, 'this login cannot read the setting, which needs administration rights on the repository']] : []
+  let state = null
+  try { state = JSON.parse(answer.out) } catch {}
+  if (state?.enabled === true && state.paused !== true) return [['ok', 'github', probe]]
+  const fix = `\`gh api -X PUT repos/${repo}/vulnerability-alerts\`, then \`gh api -X PUT repos/${repo}/automated-security-fixes\`, with a login that administers the repository`
+  return [['warn', 'github', probe, state?.enabled === true ? 'GitHub has paused them, as it does when Dependabot\'s pull requests go long untouched' : 'GitHub says they are off, so no pull request repairs the harness\'s lockfile when an advisory lands', fix]]
+}
+
 function trunkRules(root) {
   const check = verifyCheck(root)
   const mode = reviewMode(root)
   const solo = mode === 'solo'
   const result = (status, detail, fix) => [status, 'github', solo ? `\`${TRUNK}\` requires verify's check (\`reviewMode\` is \`solo\`, so the operator's merge is the review)` : `\`${TRUNK}\` requires verify's check and an approving review`, detail, fix]
   if (mode !== 'approval' && !solo) return result('fail', `\`reviewMode\` in policy/delivery.json is ${JSON.stringify(mode)}`, 'set it to `approval`, where a person other than a pull request\'s author approves it, or to `solo`, where the operator\'s own merge is the review')
-  const origin = sh('git', ['-C', root, 'remote', 'get-url', 'origin'])
-  const repo = origin.ok && /^(?:https:\/\/(?:[^@/]+@)?|ssh:\/\/git@|git@)github\.com[:/]([^/]+\/[^/]+?)(?:\.git)?\/?$/.exec(origin.out)?.[1]
+  const { origin, repo } = githubOrigin(root)
   if (!repo) return result('skip', `origin is not on GitHub: ${origin.ok ? origin.out : 'there is no origin'}`)
   if (!check) return result('skip', '.github/workflows/verify.yml names no job')
   const api = (endpoint) => sh('gh', ['api', endpoint], { timeout: 15_000 })
@@ -287,7 +319,7 @@ export function probes(root = ROOT, { container = false } = {}) {
   else say('ok', 'claude code', 'plugins and installed skills match policy/skill-sources.json')
 
   results.push(trunkRules(root))
-  if (!container) results.push(...appKey(root))
+  if (!container) results.push(...securityUpdates(root), ...appKey(root))
 
   // The product's own probe, bounded, because this runs at every container start. A warning and
   // never a fail, as for another package directory: the product's own gates fail by name.
@@ -369,10 +401,10 @@ async function selftest() {
     writeFileSync(join(bin, 'dpkg-query'), '#!/bin/sh\nfor last; do :; done\ncase " $STUB_DPKG_MISSING " in *" $last "*) echo "dpkg-query: no packages found matching $last" >&2; exit 1 ;; esac\nprintf "install ok installed"\n', { mode: 0o755 })
     writeFileSync(join(bin, 'git'), `#!/bin/sh\n[ "$1" = --version ] && [ -n "$STUB_GIT_VERSION" ] && { echo "git version $STUB_GIT_VERSION"; exit 0; }\nexec "${realGit}" "$@"\n`, { mode: 0o755 })
     // `gh api <endpoint>` answers a JSON body on stdout, or anything else on stderr with an exit code.
-    writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncase "$2" in */protection) out=$STUB_GH_PROTECTION ;; *) out=$STUB_GH_RULES ;; esac\ncase "$out" in [[{]*) printf '%s' "$out" ;; *) printf '%s\\n' "$out" >&2; exit "\${STUB_GH_EXIT:-1}" ;; esac\n`, { mode: 0o755 })
+    writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncase "$2" in */protection) out=$STUB_GH_PROTECTION ;; */automated-security-fixes) out=$STUB_GH_DEPENDABOT ;; *) out=$STUB_GH_RULES ;; esac\ncase "$out" in [[{]*) printf '%s' "$out" ;; *) printf '%s\\n' "$out" >&2; exit "\${STUB_GH_EXIT:-1}" ;; esac\n`, { mode: 0o755 })
     const env = {
       ...process.env, PATH: [bin, dirname(process.execPath), '/usr/bin', '/bin'].join(delimiter), GIT_CONFIG_GLOBAL: join(root, '.gitconfig'), GIT_CONFIG_SYSTEM: '/dev/null', SHELL: join(bin, 'login-shell'),
-      STUB_GH_RULES: JSON.stringify([CHECK, REVIEW]), STUB_GH_PROTECTION: 'gh: Branch not protected (HTTP 404)',
+      STUB_GH_RULES: JSON.stringify([CHECK, REVIEW]), STUB_GH_PROTECTION: 'gh: Branch not protected (HTTP 404)', STUB_GH_DEPENDABOT: '{"enabled":true,"paused":false}',
     }
     for (const key of Object.keys(env)) if (key.startsWith('GIT_') && !key.startsWith('GIT_CONFIG_')) delete env[key]
     const git = (...args) => spawnSync('git', ['-C', root, ...args], { env, encoding: 'utf8' })
@@ -432,6 +464,14 @@ async function selftest() {
       assert.equal(/ok +container: the image holds each package `devcontainerSystemPackages` lists/.test(r.stdout), args.length === 1)
     }
     assert.doesNotMatch(fixture()('--container').stdout, /product|devcontainerSystemPackages/)
+  })
+  test('control: with Dependabot security updates on, the host gets its ok line, and the container is not asked', () => {
+    const doctor = fixture(({ env }) => { env.STUB_GH_DEPENDABOT = '{"enabled":true,"paused":false}' })
+    assert.match(doctor().stdout, /ok +github: Dependabot security updates are on$/m)
+    // The container's answer would be off, and it prints nothing, so the setting was not read there.
+    const inContainer = fixture(({ env }) => { env.STUB_GH_DEPENDABOT = '{"enabled":false,"paused":false}' })('--container')
+    assert.deepEqual(lines(inContainer), [])
+    assert.doesNotMatch(inContainer.stdout, /Dependabot/)
   })
   test('control: in `solo`, a ruleset that requires the check and no review gets every probe ok', () => {
     const r = fixture(({ root, env }) => { mode(root, 'solo'); env.STUB_GH_RULES = JSON.stringify([CHECK]) })()
@@ -499,6 +539,9 @@ async function selftest() {
     ['a review mode that is neither word', ({ root }) => mode(root, 'team'), /fail github: .* -- `reviewMode` in policy\/delivery\.json is "team"; fix: set it to `approval`/],
     // The placeholder is spelt in two parts, since Deploy fills a whole one wherever it stands, this file included.
     ['a review mode Deploy never filled', ({ root }) => mode(root, '<REPLACE' + '_ME:reviewMode>'), /fail github: .* -- `reviewMode` in policy\/delivery\.json is "<REPLACE_.E:reviewMode>"/],
+    ['Dependabot security updates off', ({ env }) => { env.STUB_GH_DEPENDABOT = '{"enabled":false,"paused":false}' }, /warn github: Dependabot security updates are on -- GitHub says they are off, .*; fix: `gh api -X PUT repos\/example-owner\/example-repo\/vulnerability-alerts`, then `gh api -X PUT repos\/example-owner\/example-repo\/automated-security-fixes`/, 0],
+    ['Dependabot security updates paused', ({ env }) => { env.STUB_GH_DEPENDABOT = '{"enabled":true,"paused":true}' }, /warn github: Dependabot security updates are on -- GitHub has paused them/, 0],
+    ['a login that cannot read the Dependabot setting', ({ env }) => { env.STUB_GH_DEPENDABOT = 'gh: Not Found (HTTP 404)' }, /skip github: Dependabot security updates are on -- this login cannot read the setting/, 0],
     ['an origin not on GitHub', ({ git }) => git('remote', 'set-url', 'origin', '/srv/origin.git'), /skip github: .* -- origin is not on GitHub: \/srv\/origin\.git$/, 0],
     ['a verify.yml with no job', ({ root }) => writeFileSync(join(root, '.github/workflows/verify.yml'), 'name: verify\n'), /skip github: .* -- \.github\/workflows\/verify\.yml names no job$/, 0],
     // A CI runner has its own gh in /usr/bin, so this PATH leaves the system directories out.

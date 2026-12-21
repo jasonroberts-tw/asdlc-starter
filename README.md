@@ -128,7 +128,11 @@ An advisory on the harness's own lockfile, the root `package-lock.json`, is repa
 Template and not in the Target. So in a Target the dependency gate warns of it for 7 days from its
 publish date, and refuses it after that. An advisory on any other lockfile is refused at once.
 This repository's own job and Deploy give no grace. Decision record
-[0010](docs/adr/0010-a-harness-advisory-warns-for-seven-days.md) has the reasons.
+[0010](docs/adr/0010-a-harness-advisory-warns-for-seven-days.md) has the reasons. Inside those
+7 days the repair is meant to arrive as a pull request: each Target turns on Dependabot security
+updates ([INSTALL.md](INSTALL.md), step 9), and its doctor warns while they are off. Decision
+record [0011](docs/adr/0011-a-target-turns-on-dependabot-security-updates.md) has that choice, and
+the end of the two-week wait on a tool's pin.
 
 ### A shared Tracker for all work
 

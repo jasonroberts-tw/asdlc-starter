@@ -5,6 +5,10 @@
 # run `mise install`, which records a new or moved pin in the lock, then `mise lock --platform` with
 # those platforms, comma-separated, and commit both files.
 #
+# A pin takes a tool's newest release that is not a release candidate. Until 2026-12-20 it took the
+# newest release at least two weeks old; the operator removed that wait, which would have held back
+# the release that repairs an advisory.
+#
 # Not here, each on purpose: Git, a system prerequisite whose floor scripts/git-hooks.mjs holds;
 # Claude Code, which updates itself; the npm packages, which package.json and its lockfile pin; and
 # the tasks, which `tasks.toml` holds, so that a task's edit is not an edit to this file.
@@ -26,12 +30,12 @@ node = "24.21.0"
 "github:gastownhall/beads" = "1.3.0"
 # gh: every pull request here is `gh pr create --base main`. The newest release on 2026-10-03.
 gh = "2.102.0"
-# Betterleaks, which `secrets:check` runs: gitleaks' successor, by its author. The newest release
-# at least two weeks old on 2026-10-17; 2.0.0 is in release candidates. Re-derive with
-# `gh release list -R betterleaks/betterleaks`, taking the newest release at least two weeks old.
+# Betterleaks, which `secrets:check` runs: gitleaks' successor, by its author. Pinned on
+# 2026-10-17; 2.0.0 was then in release candidates. Re-derive with
+# `gh release list -R betterleaks/betterleaks`.
 betterleaks = "1.9.0"
-# osv-scanner, which `deps:check` runs. The newest release at least two weeks old on 2026-10-16:
-# 2.7.0 came out on 2026-10-12. Re-derive with `gh release list -R google/osv-scanner`.
+# osv-scanner, which `deps:check` runs. Pinned on 2026-10-16, when a pin still waited two weeks
+# and 2.7.0 was four days old. Re-derive with `gh release list -R google/osv-scanner`.
 osv-scanner = "2.6.0"
 
 [settings]
