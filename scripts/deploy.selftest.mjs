@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
-import { trackerRemoteOf } from './deploy.mjs'
+import { credentialIn, fill, trackerRemoteOf } from './deploy.mjs'
 
 const source = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const cli = join(source, 'scripts/deploy.mjs')
@@ -263,6 +263,51 @@ test('the Tracker\'s remote takes the form the Tracker\'s tool writes, so its fi
   assert.equal(trackerRemoteOf('/srv/origin.git'), '/srv/origin.git')
   // The Template's config ends as that tool leaves it: with no last newline.
   assert.ok(!readFileSync(join(source, 'template/.beads/config.yaml'), 'utf8').endsWith('\n'))
+})
+
+test('a remote holds a credential when its user or password could sign someone in', () => {
+  for (const [remote, shown] of [
+    ['https://x-access-token:made-up-word@github.com/example-owner/example-repo.git', 'https://***@github.com/example-owner/example-repo.git'],
+    // GitHub takes a token as the user name alone, so any user on an http URL counts.
+    ['https://made-up-word@github.com/example-owner/example-repo.git', 'https://***@github.com/example-owner/example-repo.git'],
+    ['git+https://made-up-word@github.com/example-owner/example-repo.git', 'https://***@github.com/example-owner/example-repo.git'],
+    ['http://name:made-up-word@example.invalid:8080/owner/repo.git', 'http://***@example.invalid:8080/owner/repo.git'],
+    ['ssh://git:made-up-word@example.invalid/owner/repo.git', 'ssh://***@example.invalid/owner/repo.git'],
+  ]) {
+    assert.equal(credentialIn(remote), shown, remote)
+    assert.doesNotMatch(credentialIn(remote), /made-up-word/)
+  }
+  // An account name on an SSH address is no secret, and a path holds neither.
+  for (const remote of [
+    'https://github.com/example-owner/example-repo.git', 'git+https://github.com/example-owner/example-repo.git',
+    'git@github.com:example-owner/example-repo.git', 'ssh://git@github.com/example-owner/example-repo.git',
+    '/srv/origin.git', 'C:\\repos\\origin.git', 'file:///srv/origin.git',
+  ]) assert.equal(credentialIn(remote), null, remote)
+})
+
+test('Deploy refuses a Tracker\'s remote that holds a credential, from origin or from the values file, before it writes a file', (t) => {
+  // From origin: Deploy asks a real origin what it holds before it fills, so the default is tried on `fill` itself.
+  const files = [{ file: '.beads/config.yaml', mode: 0o644, bytes: Buffer.from('sync.remote: "<REPLACE_ME:trackerRemote>"') }]
+  assert.throws(() => fill(files, {}, 'https://x-access-token:made-up-word@github.com/example-owner/example-repo.git'), (error) => {
+    assert.match(error.message, /^origin's URL holds a credential \(https:\/\/\*\*\*@github\.com\/example-owner\/example-repo\.git\), and the Tracker's remote defaults to that URL/)
+    assert.match(error.message, /Name trackerRemote in the values file as the URL without it, or take it out of origin's URL/)
+    assert.doesNotMatch(error.message, /made-up-word/)
+    return true
+  })
+  // A clean value in the values file passes, whatever origin's URL holds.
+  assert.equal(fill(files, { trackerRemote: 'git+https://github.com/example-owner/example-repo.git' }, 'https://made-up-word@github.com/example-owner/example-repo.git').values.trackerRemote,
+    'git+https://github.com/example-owner/example-repo.git')
+  assert.equal(fill(files, {}, 'git@github.com:example-owner/example-repo.git').values.trackerRemote, 'git@github.com:example-owner/example-repo.git')
+  // From the values file, through the CLI.
+  const f = fixture(t)
+  writeFileSync(f.input, JSON.stringify({ ...values, trackerRemote: 'git+https://made-up-word@example.invalid/owner/repo.git' }))
+  const result = deploy(f)
+  assert.equal(result.status, 1)
+  assert.match(result.stderr, /^Deploy: trackerRemote holds a credential \(https:\/\/\*\*\*@example\.invalid\/owner\/repo\.git\)\. The value is committed in \.beads\/config\.yaml and in \.harness\/deploy\.json/)
+  assert.match(result.stderr, /Give the URL without it, and sign in with a credential helper or an SSH key\./)
+  assert.doesNotMatch(result.stdout + result.stderr, /made-up-word/)
+  assert.deepEqual(readdirSync(f.target), ['.git'])
+  assert.equal(git(f.origin, 'for-each-ref'), '')
 })
 
 test('Deploy reports an origin push refusal', (t) => {
