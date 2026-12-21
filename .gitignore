@@ -2,3 +2,7 @@
 tests/template/out/
 values.json
 .claude/worktrees
+tests/skills/out/
+tests/skills/plugin/skills/
+tests/skills/plugin/agents/
+tests/skills/plugin/evals/results/

@@ -1,0 +1,5 @@
+{
+  "name": "harness",
+  "version": "0.0.0",
+  "description": "The Template's skills and agents as a Target project receives them. Built by tests/skills/build.mjs for Skill evaluation; not for installing."
+}

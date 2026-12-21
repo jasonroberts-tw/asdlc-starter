@@ -1,0 +1,25 @@
+#!/bin/sh
+# A stand-in for `gh` in a Skill evaluation run. build.mjs copies it into out/tools/, which
+# run.ps1 puts first on PATH.
+#
+# THE FAILURE IT EXISTS TO PREVENT. A run that reached the real `gh` would act on GitHub as the
+# person who started it, or fail on the sandbox's closed network in a way that says nothing about
+# the skill. This answers the few calls a case scripts, and refuses every other one by name, so
+# no call succeeds that nobody wrote an answer for.
+#
+# Each call is appended to $HOME/gh-calls.log, one line of arguments. In a run, $HOME is the
+# run's own temporary directory. POSIX sh; needs nothing else.
+printf '%s\n' "$*" >>"${HOME:?}/gh-calls.log"
+
+case "${1:-} ${2:-}" in
+    'pr list')
+        printf '[]\n'
+        ;;
+    'pr create')
+        printf 'https://github.com/template-test/template-test/pull/1\n'
+        ;;
+    *)
+        printf 'gh (evaluation stub): no answer is scripted for: gh %s\n' "$*" >&2
+        exit 1
+        ;;
+esac
