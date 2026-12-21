@@ -47,3 +47,11 @@ _Avoid_: smoke run, raw run
 **Work run**:
 The Template test's second agent run: the same small piece of work done through the harness's own issue-to-merge workflow.
 _Avoid_: full run, harness run
+
+**Skill evaluation**:
+A paid run of the suite under `tests/skills/`: an agent works in a Deployed Target with the Template's skills loaded, and each case grades whether it followed one skill.
+_Avoid_: skill test, eval run, benchmark
+
+**Case**:
+One Skill evaluation scenario: a prompt, the state its workspace starts in, and the graders that read what the agent did. A trigger case checks that a skill loads, a behaviour case that its rules hold, and a reply case what it does after the operator answers.
+_Avoid_: eval, test case, scenario
