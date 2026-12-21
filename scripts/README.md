@@ -32,6 +32,8 @@ record names a commit that holds exactly what was Deployed.
 Use an empty git repository with an empty `origin`. Start the values file from
 [`tests/template/fixtures/values.json`](../tests/template/fixtures/values.json) and replace its dummy
 project and App identity with the project's values. `trackerRemote` defaults to origin's URL, with `git+` before an `https` one, which is the form the Tracker's tool writes.
+Deploy commits that value in `.beads/config.yaml` and in the record, so it refuses one that holds a credential: any user or password on an `http` URL, or a password on any other.
+Where origin's URL holds one, name `trackerRemote` as the URL without it, or take it out of origin's URL, and sign in with a credential helper or an SSH key.
 `reviewMode` is `approval` when a person other than a pull request's author can approve it, and
 `solo` when one operator opens and merges every pull request; Deploy refuses any other word.
 The four App values (`githubAppId`, `githubAppInstallationId`, `githubAppBotLogin`,

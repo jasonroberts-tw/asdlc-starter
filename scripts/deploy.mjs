@@ -20,6 +20,12 @@
  * rewrote `.beads/config.yaml` to that form and dropped the file's last newline, so every machine's
  * checkout showed a changed tracked file after Bootstrap; the Template's file ends with no newline
  * for the same reason. What the tool writes for an SSH URL is not known, so one is left as it is.
+ * That value is committed twice, in `.beads/config.yaml` and in the record, and Deploy pushes both
+ * before any hook is installed. So Deploy refuses a Tracker's remote that holds a credential, before
+ * it writes a file, whether the value came from origin's URL or from the values file. On an `http`
+ * URL any user counts, because GitHub takes a token as the user name alone. Removing the credential
+ * and carrying on was rejected: where the URL was the machine's only way to sign in, the Tracker's
+ * push would fail after `main` was already published.
  * A digest is written `sha256:<hex>`: as a bare hex string beside a path that holds "token",
  * "secret" or "credential", the Target's secrets gate read three of them as API keys, and the
  * Template test's Gates step failed on its first run with the record. The repository is origin's URL with any credential and `.git` removed, or null when
@@ -118,7 +124,8 @@ function fill(files, input, origin) {
   const pattern = /<REPLACE_ME:([A-Za-z][A-Za-z0-9]*)>/g
   const names = new Set(files.flatMap(({ bytes }) => [...bytes.toString('utf8').matchAll(pattern)].map((match) => match[1])))
   const values = { ...input }
-  if (names.has('trackerRemote') && values.trackerRemote === undefined) values.trackerRemote = trackerRemoteOf(origin)
+  const fromOrigin = names.has('trackerRemote') && values.trackerRemote === undefined
+  if (fromOrigin) values.trackerRemote = trackerRemoteOf(origin)
   for (const name of Object.keys(values)) {
     if (!names.has(name)) throw new Error('Unknown value: ' + name)
     const value = values[name]
@@ -137,6 +144,13 @@ function fill(files, input, origin) {
   if (missingApp.length === APP_VALUES.length) for (const name of missingApp) values[name] = ''
   else if (missingApp.length) throw new Error('Give every GitHub App value or none; missing: ' + missingApp.join(', '))
   for (const name of names) if (values[name] === undefined) throw new Error('Missing required value: ' + name)
+  const shown = names.has('trackerRemote') ? credentialIn(values.trackerRemote) : null
+  if (shown) {
+    throw new Error((fromOrigin ? "origin's URL holds a credential (" + shown + "), and the Tracker's remote defaults to that URL" : 'trackerRemote holds a credential (' + shown + ')') +
+      '. The value is committed in .beads/config.yaml and in ' + RECORD + ', so the credential would be published. ' +
+      (fromOrigin ? 'Name trackerRemote in the values file as the URL without it, or take it out of origin\'s URL' : 'Give the URL without it') +
+      ', and sign in with a credential helper or an SSH key.')
+  }
   // The open-pr skill and the doctor branch on this word, so a third spelling would leave both with no branch to take.
   if (names.has('reviewMode') && !REVIEW_MODES.includes(values.reviewMode)) throw new Error('reviewMode must be one of: ' + REVIEW_MODES.join(', '))
   const filled = files.map((file) => {
@@ -150,6 +164,19 @@ function fill(files, input, origin) {
 /** Origin's URL as the Tracker's remote, in the form the Tracker's tool rewrites `sync.remote` to at its first bootstrap. */
 export function trackerRemoteOf(origin) {
   return /^https?:\/\//.test(origin) ? 'git+' + origin : origin
+}
+/**
+ * A remote's URL with its user and password replaced by `***`, when they could sign someone in;
+ * null when they could not. On an `http` URL that is any user or password, because GitHub takes a
+ * token as the user name alone. On any other URL it is a password: `git@host:path` and
+ * `ssh://git@host/path` name an account and hold no secret.
+ */
+export function credentialIn(remote) {
+  let url
+  try { url = new URL(remote.replace(/^git\+/, '')) } catch { return null }
+  const web = url.protocol === 'https:' || url.protocol === 'http:'
+  if (!url.password && !(web && url.username)) return null
+  return url.protocol + '//***@' + url.host + url.pathname
 }
 /** Origin's URL as a public address: `https://host/path`, with no user, token or `.git`; null for anything else. */
 function repositoryOf(url) {

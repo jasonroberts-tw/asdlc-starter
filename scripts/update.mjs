@@ -227,7 +227,9 @@ async function update(argv) {
   try {
     filled = fill(tracked, Object.fromEntries(Object.entries(known).filter(([name, value]) => names.has(name) && !(APP_VALUES.includes(name) && value === ''))), spawnSync('git', ['-C', target, 'remote', 'get-url', 'origin'], { encoding: 'utf8' }).stdout.trim())
   } catch (error) {
-    throw new Error(error.message + (/^Missing required value/.test(error.message) ? '; the new Template names it and the Deploy record does not hold it, so give it with --values' : ''))
+    throw new Error(error.message + (/^Missing required value/.test(error.message) ? '; the new Template names it and the Deploy record does not hold it, so give it with --values'
+      // Not from --values, so the Target's own files gave it: the record, or `.beads/config.yaml`.
+      : /^trackerRemote holds a credential/.test(error.message) && supplied.trackerRemote === undefined ? " The Target's history already holds it, so revoke it; then give the Tracker's remote without it with --values." : ''))
   }
   if (!skipDepsCheck) checkTemplateDependencies()
   const steps = plan(target, baseFiles, filled.files)

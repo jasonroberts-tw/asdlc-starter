@@ -175,7 +175,10 @@ Without an App, leave out `githubAppId`, `githubAppInstallationId`, `githubAppBo
 
 Show the file to the person and confirm it before you deploy. Every value must be nonempty and
 contain no quotes, backslashes or line breaks. `trackerRemote` defaults to origin's URL, so leave it
-out.
+out. Deploy commits that URL, so it refuses one that holds a token or a user name, such as
+`https://<token>@github.com/...`. If origin's URL holds one, run
+`git remote set-url origin <the URL without it>`, sign in with `gh auth setup-git` or an SSH key, and
+Deploy again.
 
 ## 7. Deploy
 

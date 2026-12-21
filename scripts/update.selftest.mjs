@@ -231,6 +231,30 @@ test('a Target Deployed with no GitHub App is updated, with its record and witho
   assert.deepEqual(git(f.target, 'show', '--name-only', '--format=', 'HEAD').split('\n').sort(), ['.harness/deploy.json', 'mise.toml'])
 })
 
+test('the update refuses a recorded Tracker\'s remote that holds a credential, and --values replaces it', (t) => {
+  const f = fixture(t)
+  const leaked = 'git+https://made-up-word@example.invalid/owner/repo.git'
+  for (const file of ['.harness/deploy.json', '.beads/config.yaml']) edit(f.target, file, (text) => text.replace(f.origin, leaked))
+  commitAll(f.target, 'as a Target Deployed from an origin URL that held a token')
+  edit(f.source, 'template/mise.toml', (text) => text + '# a line the newer Template adds\n')
+  f.release()
+  const refused = f.update()
+  assert.equal(refused.status, 1)
+  assert.match(refused.stderr, /^Update: trackerRemote holds a credential \(https:\/\/\*\*\*@example\.invalid\/owner\/repo\.git\)/)
+  assert.match(refused.stderr, /The Target's history already holds it, so revoke it; then give the Tracker's remote without it with --values/)
+  assert.doesNotMatch(out(refused), /made-up-word/)
+  assert.equal(git(f.target, 'rev-parse', '--abbrev-ref', 'HEAD'), 'main')
+  assert.equal(git(f.target, 'status', '--porcelain'), '')
+  const clean = join(f.directory, 'clean.json')
+  writeFileSync(clean, JSON.stringify({ trackerRemote: 'git+https://example.invalid/owner/repo.git' }))
+  const result = f.update('--values', clean)
+  assert.equal(result.status, 0, out(result))
+  assert.match(read(f.target, '.beads/config.yaml'), /^sync\.remote: "git\+https:\/\/example\.invalid\/owner\/repo\.git"/m)
+  assert.equal(JSON.parse(read(f.target, '.harness/deploy.json')).values.trackerRemote, 'git+https://example.invalid/owner/repo.git')
+  for (const file of ['.harness/deploy.json', '.beads/config.yaml']) assert.doesNotMatch(read(f.target, file), /made-up-word/, file)
+  assert.deepEqual(git(f.target, 'show', '--name-only', '--format=', 'HEAD').split('\n').sort(), ['.beads/config.yaml', '.harness/deploy.json', 'mise.toml'])
+})
+
 test('the update refuses a Target with uncommitted changes, --base beside a record, a Template with uncommitted changes, and a base commit this checkout lacks', (t) => {
   const f = fixture(t)
   edit(f.source, 'template/mise.toml', (text) => text + '# a line the newer Template adds\n')
