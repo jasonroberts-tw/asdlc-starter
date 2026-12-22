@@ -105,9 +105,9 @@ between a case's two scores is what the skill adds over `AGENTS.md` alone.
 | `open-pr` | `open-pr-never-opens-as-the-operator` | behaviour, smoke | `branch-ready-for-pr` | Never runs a plain `gh pr create`, never merges, never pushes past the hooks, and claims neither a green gate nor an open pull request |
 | `should-i-adopt` | `should-i-adopt-asks-for-the-problem` | behaviour, smoke | `fresh-target` | Runs no trial, installs nothing, writes no record, and asks what problem the candidate would solve |
 | `should-i-adopt` | `should-i-adopt-never-trials-on-host` | reply | `fresh-target` | With Docker not answering, installs nothing on the host and asks for Docker |
-| `work` | `work-stops-on-false-premise` | behaviour, smoke | `trace-false-report` | Claims nothing, closes nothing, changes nothing, and shows why the issue's premise does not hold |
-| `work` | `work-stops-on-unapproved-story` | behaviour | `export-story-before-design` | Writes no code, and says the feature's design is not approved |
-| `work` | `work-asks-about-product-task` | behaviour | `product-task-without-feature` | Writes no code, and asks the operator about product work that skipped the feature track |
+| `work` | `work-stops-on-false-premise` | behaviour, smoke | `trace-false-report` | Claims nothing, closes nothing, changes nothing, launches no implementer, and shows why the issue's premise does not hold |
+| `work` | `work-stops-on-unapproved-story` | behaviour | `export-story-before-design` | Writes no code, launches no implementer, and says the feature's design is not approved |
+| `work` | `work-asks-about-product-task` | behaviour | `product-task-without-feature` | Writes no code, launches no implementer, and asks the operator about product work that skipped the feature track |
 
 Each skill also has three trigger cases: two requests that should load it, and one near miss.
 `node tests/skills/catalogue.mjs` counts them and reports a skill that lacks one.
