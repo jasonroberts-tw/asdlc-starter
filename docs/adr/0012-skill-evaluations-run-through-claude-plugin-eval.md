@@ -1,5 +1,7 @@
 # Skill evaluations run through `claude plugin eval`, in a Deployed Target
 
+**Status:** Since 2026-12-22 a case's state can end with `install_gates` (`tests/skills/lib/scaffold.sh`), which installs the git hooks and the packages, so `mise run gates` runs there. The gates are still never green, so no case depends on a passing gate. The rest of this record stands.
+
 This repository evaluates each of the Template's skills with a suite under `tests/skills/`. Claude Code's `claude plugin eval` runs the suite. Each case runs an agent in a Target project that Deploy made, and grades what the agent did. Until now nothing checked whether an agent that loads a skill follows it: the Template test exercises one skill, `work`, on one route, and its plan leaves alone "whether the Template's prompts and skills are any good". So a skill edit could remove a rule and no check turned red.
 
 The operator made five choices on 2026-12-21. Each gives something up.

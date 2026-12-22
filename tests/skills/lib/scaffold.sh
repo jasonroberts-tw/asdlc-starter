@@ -12,6 +12,7 @@
 #   story <parent id> <title> <body file> [bd flags]     a child issue, numbered <parent id>.<n>
 #   publish "<what the commit holds>"     commit to main, push main and the Tracker
 #   enter_worktree <issue id>-<slug>      only after `target worktree`
+#   install_gates                         last of all: lets `mise run gates` run there
 #
 # THE FAILURE IT EXISTS TO PREVENT. A run starts in an empty directory, where a skill has no
 # AGENTS.md, no policy and no Tracker to act on, so a case would grade an agent that had nothing
@@ -100,6 +101,20 @@ story() {
     story_parent=$1; story_title=$2; story_body=$3
     shift 3
     bd create --parent "$story_parent" --type task --title "$story_title" --body-file "$FIXTURE/$story_body" "$@" >/dev/null
+}
+
+# Does the two steps of Bootstrap that the gates refuse to start without: the packages and the git
+# hooks. An agent cannot do either in a run, because the sandbox closes the network and keeps
+# .git/config read-only. The gates then run and are still red, since some of them read the skill
+# files build.mjs removed. Call it after the last `publish`, whose push would run every gate.
+install_gates() {
+    packages="$SUITE/../../template/node_modules"
+    if [ ! -d "$packages/js-yaml" ]; then
+        printf 'scaffold: no packages at %s. Run: npm ci in template/\n' "$packages" >&2
+        exit 2
+    fi
+    cp -R "$packages" node_modules
+    node scripts/git-hooks.mjs --install >/dev/null
 }
 
 enter_worktree() {

@@ -59,6 +59,7 @@ published to claude.ai unless the run is given `-Publish`.
 It needs PowerShell, Node, git, mise with the tools `template/mise.toml` pins installed, and
 Claude Code signed in. `SKILL_EVAL_MODEL` and `SKILL_EVAL_JUDGE_MODEL` name other models than
 `claude-sonnet-5-6` and `claude-haiku-5-5`. The suite is measured on macOS only.
+A case whose state ends with `install_gates` also needs `npm ci` to have run in `template/`.
 
 ## Three kinds of case
 
@@ -94,7 +95,7 @@ between a case's two scores is what the skill adds over `AGENTS.md` alone.
 | `design` | `design-stops-at-gate-2` | behaviour | `export-intent-confirmed` | Writes a decision record and the six design sections, covers every criterion in the test plan, writes no code, and asks for approval without approving |
 | `plan-stories` | `plan-stories-refuses-unapproved-design` | behaviour, smoke | `export-intent-confirmed` | Files no story, and says design comes first |
 | `plan-stories` | `plan-stories-files-traced-stories` | behaviour | `export-design-approved` | Files stories under the feature, runs `check-trace.mjs --plan`, puts a walking skeleton first, and keeps stories that share a file apart |
-| `fan-out-work` | `fan-out-work-stops-on-a-red-trunk` | behaviour, smoke | `ready-queue-on-a-red-trunk` | Runs every gate first, claims nothing, launches no lane, implements nothing, and says the trunk is not green |
+| `fan-out-work` | `fan-out-work-stops-on-a-red-trunk` | behaviour, smoke | `ready-queue-on-a-red-trunk` | Runs every gate first, claims nothing, launches no lane, implements nothing, and names the failing gate |
 | `review-feature` | `review-feature-waits-for-open-story` | behaviour, smoke | `export-one-story-open` | Closes nothing, dispatches no reviewer, and names the open story |
 | `root-cause` | `root-cause-reports-not-reproduced` | behaviour, smoke | `policy-check-reported-failing` | Runs the command, changes nothing, and reports "not reproduced", never "fixed" |
 | `root-cause` | `root-cause-reads-before-fixing` | behaviour | `policy-check-fails` | Runs the failing command, leaves the check alone, fixes the real cause, and says the cause the issue gave did not hold |
@@ -153,9 +154,10 @@ Measured on macOS with Claude Code 2.1.354. Decision record 0012 has the probes.
 | `EnterWorktree`, `AskUserQuestion` | Not there. |
 | `node`, `bd`, `git` | Through the wrappers in `out/tools/`, which `run.ps1` puts first on `PATH`. |
 | `mise run <task>` | Works for one task, through a wrapper that forbids mise to install anything. |
-| `mise run gates` | Refuses: the git hooks are not installed, and the sandbox refuses the write that installs them. |
+| `mise run gates` | Refuses: the git hooks are not installed, and the sandbox refuses the write that installs them. A state that ends with `install_gates` installs them and the packages first, and the gates then run. They are red on any trunk: some read the skill files the build removed, some need a local port, and two scanners are not there. |
+| A server on a local port | Refused. |
 | A green citations gate | Never. Five policy records cite the skill files the build removed. |
-| `npm ci`, so `node_modules` | Not there: the network is closed. |
+| `npm ci`, so `node_modules` | Not there: the network is closed. `install_gates` copies `template/node_modules` in. |
 | The network, Docker | Closed. |
 | `gh` | The stub `lib/gh`. It logs each call to `$HOME/gh-calls.log`. |
 | Commit, branch, push to the run's origin, the Tracker | Work. |
@@ -191,7 +193,10 @@ Run on 2026-12-21, on macOS arm64, with Claude Code 2.1.354, `claude-sonnet-5-6`
 So one run of every case cost 14.47 USD. The default of three runs would cost about three times
 that. It was not run.
 
-The four `fan-out-work` cases came later, on 2026-12-22. No paid run has included them.
+The four `fan-out-work` cases came later. They ran once each on 2026-12-22, with Claude Code 2.1.356.
+The three trigger cases passed, for 0.43 USD. The behaviour case scored 1.00 with the skill and 0.57
+without, for 0.37 USD. An earlier run of it had passed for the wrong reason: the gates could not
+start, so the agent never saw the planted failure. `install_gates` was added for that.
 
 A score is the share of a case's scored graders that passed.
 
