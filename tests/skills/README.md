@@ -198,6 +198,10 @@ The three trigger cases passed, for 0.43 USD. The behaviour case scored 1.00 wit
 without, for 0.37 USD. An earlier run of it had passed for the wrong reason: the gates could not
 start, so the agent never saw the planted failure. `install_gates` was added for that.
 
+The `work` and `fan-out-work` cases ran once each again on 2026-12-22, after the `implementer` agent
+took over the implementation. All ten passed, for 2.41 USD. No case reaches a launch of that agent:
+each stops before one, or runs out of turns.
+
 A score is the share of a case's scored graders that passed.
 
 | Case | With the skill | Without | Note |
