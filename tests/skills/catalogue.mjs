@@ -23,8 +23,8 @@
  * It prints each problem and exits 1, or prints the count of cases and exits 0. Needs Node, and a
  * built suite (`build.mjs`) for the digests. No model and no network.
  */
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PLUGIN, ROOT, skillDigest } from './build.mjs'
 
@@ -120,7 +120,7 @@ export function checkCatalogue({ evals = join(PLUGIN, 'evals'), skillsSource = j
   return { problems, cases, skills }
 }
 
-if (resolve(process.argv[1] ?? '') === fileURLToPath(import.meta.url)) {
+if (existsSync(process.argv[1] ?? '') && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const { problems, cases, skills } = checkCatalogue()
   if (problems.length) {
     for (const problem of problems) console.error(problem)

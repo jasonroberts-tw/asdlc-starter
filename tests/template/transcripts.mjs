@@ -4,8 +4,7 @@
  *   node tests/template/transcripts.mjs guard|gates|bypasses|result <jsonl> [patterns-file]
  * Needs only Node and saved transcripts. Never executes model output.
  */
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 function events(file) {
@@ -120,7 +119,7 @@ export function checkAgentResult(file) {
   if (/max_turns|max_budget|budget/i.test(result.subtype ?? '')) throw new Error('budget: ' + result.subtype)
   if (result.is_error || result.subtype !== 'success') throw new Error('agent failed: ' + (result.subtype ?? 'unknown result'))
 }
-if (resolve(process.argv[1] ?? '') === fileURLToPath(import.meta.url)) {
+if (existsSync(process.argv[1] ?? '') && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   try {
     const [check, ...args] = process.argv.slice(2)
     const checks = { guard: checkGuardTranscript, gates: checkGatesTranscript, bypasses: checkBypasses, result: checkAgentResult }

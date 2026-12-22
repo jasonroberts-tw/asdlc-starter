@@ -1,6 +1,6 @@
 /**
- * Checks what `build.mjs` and `record.mjs` promise about their output, on the built suite and on
- * small inputs made here.
+ * Checks what `build.mjs`, `record.mjs` and `summary.mjs` promise about their output, on the built
+ * suite and on small inputs made here.
  *
  * THE FAILURE IT EXISTS TO PREVENT. A build that left a `{{CLI_…}}` placeholder in a skill, or
  * dropped a skill, would have every case run against text no Target project holds. A history
@@ -11,7 +11,8 @@
  * Needs Node, and a built suite (`node tests/skills/build.mjs`). No model and no network.
  */
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -85,3 +86,19 @@ test('a saved history keeps the conversation only, with no path or request ident
   assert.ok(!('requestId' in lines[1]) && !('requestRef' in lines[1]), 'a request identifier was kept')
   assert.equal(lines[1].message.content[0].text, 'Read ./AGENTS.md, <plugin>/skills/alpha/SKILL.md and ~/origin.git')
 })
+
+test('build, record and summary run through a symlinked checkout', () => scratch((root) => {
+  // The build is a copy that finds no program on its PATH, so it stops before it touches the built suite.
+  mkdirSync(join(root, 'copy/tests/skills'), { recursive: true })
+  cpSync(join(import.meta.dirname, 'build.mjs'), join(root, 'copy/tests/skills/build.mjs'))
+  symlinkSync(join(root, 'copy'), join(root, 'copy-link'), 'junction')
+  symlinkSync(import.meta.dirname, join(root, 'link'), 'junction')
+  writeFileSync(join(root, 'result.json'), '{"cases":[]}')
+  const run = (script, args = [], env = process.env) => {
+    const r = spawnSync(process.execPath, [join(root, script), ...args], { env, encoding: 'utf8' })
+    return `${r.status} ${r.stdout}${r.stderr}`
+  }
+  assert.match(run('copy-link/tests/skills/build.mjs', [], { PATH: root }), /^1 FAIL .* could not start/)
+  assert.match(run('link/record.mjs'), /^1 FAIL usage: /)
+  assert.match(run('link/summary.mjs', [join(root, 'result.json')]), /^0 result: 0 of 0 cases passed/)
+}))

@@ -173,6 +173,17 @@ test('another adapter can declare its native output paths without changing the w
   }
 })
 
+test('the active integration prints the same through a symlinked checkout', () => {
+  const dir = target()
+  writeIntegrations({ root: ROOT, target: dir, integrations: ['codex'] })
+  symlinkSync(ROOT, join(TEMP, 'link'), 'junction')
+  const { HARNESS_CLI, ...env } = process.env
+  for (const root of [ROOT, join(TEMP, 'link')]) {
+    const r = spawnSync(process.execPath, [join(root, 'tools/integrations/adapters.mjs'), dir], { env, encoding: 'utf8' })
+    assert.deepEqual([r.status, r.stdout, r.stderr], [0, 'codex\n', ''], root)
+  }
+})
+
 test('invalid selections fail before a Target project is touched', () => {
   for (const integrations of [[], ['unknown'], ['claude', 'unknown']]) {
     const dir = target()

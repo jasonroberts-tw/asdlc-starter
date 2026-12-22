@@ -56,7 +56,7 @@
  * branch lists.
  */
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -207,8 +207,9 @@ function selftest() {
     git('-c', `user.name=${who}`, '-c', `user.email=${who.toLowerCase().replace(/\W+/g, '.')}@example.invalid`, 'commit', '-qm', message)
     return git('rev-parse', '--short', 'HEAD').trim()
   }
-  const gate = () => {
-    const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url)], {
+  const script = fileURLToPath(import.meta.url)
+  const gate = (path = script) => {
+    const r = spawnSync(process.execPath, [path], {
       env: { ...SCRATCH_GIT_ENV, [ROOT_ENV]: root }, encoding: 'utf8',
     })
     return { status: r.status, out: r.stdout ?? '', err: r.stderr ?? '', both: `${r.stdout}${r.stderr}` }
@@ -245,6 +246,9 @@ function selftest() {
     const changed = gate()
     check('a test origin/main lists, changed on the branch, is refused', changed.status === 1 && changed.err.includes('tests/a.test.mjs (demo-1) is protected on origin/main, and this branch changed it'), said(changed))
     check('and the refusal says who may approve the change', changed.out.includes('Only the operator approves a change to a protected test'), said(changed))
+    symlinkSync(dirname(dirname(script)), join(scratch, 'link'), 'junction')
+    const linked = gate(join(scratch, 'link', 'scripts', 'check-protected-tests.mjs'))
+    check('run through a symlinked checkout, the gate refuses it too', linked.status === 1 && linked.both === changed.both, said(linked))
 
     write(LIST, '# protected tests\ntests/b.test.mjs demo-2\n')
     const lift = commit('lift the protection of a', 'An Operator')
@@ -348,7 +352,9 @@ function selftest() {
   return failures ? 1 : 0
 }
 
-if (resolve(process.argv[1] ?? '') === fileURLToPath(import.meta.url)) {
+// By real path: Node resolves a symlink in this module's path and leaves it in `process.argv[1]`, so a
+// match by name ran nothing, and exited 0, under a symlinked checkout.
+if (existsSync(process.argv[1] ?? '') && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   try {
     process.exit(process.argv.includes('--selftest') ? selftest() : run())
   } catch (error) {

@@ -2,9 +2,9 @@
  * Imported by renderers; run directly with a checkout path to print its active integration.
  * Needs only the selection manifest, when present; no CLI or network.
  */
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 import { claude } from './claude.mjs'
 import { codex } from './codex.mjs'
 import { copilot } from './copilot.mjs'
@@ -44,7 +44,9 @@ export function activeIntegration(root, env = process.env) {
   return selectIntegrations(integrations)[0]
 }
 
-if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+// By real path: Node resolves a symlink in this module's path and leaves it in `process.argv[1]`, so a
+// match by name ran nothing, and exited 0, under a symlinked checkout.
+if (existsSync(process.argv[1] ?? '') && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   try {
     console.log(activeIntegration(resolve(process.argv[2] ?? '.')))
   } catch (error) {

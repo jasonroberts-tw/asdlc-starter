@@ -24,7 +24,7 @@
  * exits 2 and says why: a caller asked about one feature, so an unanswered question is not a pass.
  */
 import { spawnSync } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -184,7 +184,8 @@ function selftest() {
     put(join(bin, 'children.json'), JSON.stringify(STORIES))
     put(join(bin, 'bd'), `#!/bin/sh\n[ -n "$STUB_BD_FAIL" ] && { echo broken >&2; exit 1; }\ncat "${bin}/$1.json"\n`)
     chmodSync(join(bin, 'bd'), 0o755)
-    const cli = (env = {}, ...args) => spawnSync(process.execPath, [fileURLToPath(import.meta.url), 'f', ...args], {
+    const script = fileURLToPath(import.meta.url)
+    const cli = (env = {}, path = script) => spawnSync(process.execPath, [path, 'f'], {
       encoding: 'utf8', env: { ...SCRATCH_GIT_ENV, PATH: `${bin}${delimiter}${process.env.PATH}`, [ROOT_ENV]: root, ...env },
     })
     const ok = cli()
@@ -193,6 +194,9 @@ function selftest() {
     git('add', '-A')
     const gap = cli()
     check('a removed test makes the command exit 1, naming the criterion', gap.status === 1 && gap.stdout.includes('AC-IP-1: no tracked test names it'), gap.stdout)
+    symlinkSync(dirname(dirname(script)), join(scratch, 'link'), 'junction')
+    const linked = cli({}, join(scratch, 'link', 'scripts', 'check-trace.mjs'))
+    check('run through a symlinked checkout, it finds the same gap', linked.status === 1 && linked.stdout === gap.stdout, `status=${linked.status} ${linked.stdout}${linked.stderr}`)
     const broken = cli({ STUB_BD_FAIL: '1' })
     check('a bd that fails makes the command exit 2, saying so', broken.status === 2 && broken.stderr.includes('failed: broken'), broken.stderr)
   } finally {
@@ -202,7 +206,9 @@ function selftest() {
   return failures ? 1 : 0
 }
 
-if (resolve(process.argv[1] ?? '') === fileURLToPath(import.meta.url)) {
+// By real path: Node resolves a symlink in this module's path and leaves it in `process.argv[1]`, so a
+// match by name ran nothing, and exited 0, under a symlinked checkout.
+if (existsSync(process.argv[1] ?? '') && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const argv = process.argv.slice(2)
   try {
     process.exit(argv.includes('--selftest') ? selftest() : run(argv))

@@ -2,9 +2,10 @@
  * node --test tests/template/agent.selftest.mjs; requires only Node.
  */
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { runLimited } from './agent.mjs'
 function options(t, code, seconds = 5) {
@@ -34,4 +35,13 @@ test('agent logs redact credentials even when output splits them across chunks',
 })
 test('agent process refuses invalid time limits before launch', async (t) => {
   await assert.rejects(runLimited(options(t, '', 0)), /invalid time limit/)
+})
+test('agent.mjs gives the same result through a symlinked checkout', (t) => {
+  const link = join(mkdtempSync(join(tmpdir(), 'template-link-')), 'link')
+  symlinkSync(import.meta.dirname, link, 'junction')
+  t.after(() => rmSync(dirname(link), { recursive: true, force: true }))
+  for (const directory of [import.meta.dirname, link]) {
+    const run = spawnSync(process.execPath, [join(directory, 'agent.mjs'), 'no-such'], { encoding: 'utf8' })
+    assert.deepEqual([run.status, run.stderr], [1, 'FAIL unknown agent phase: no-such\n'], directory)
+  }
 })
