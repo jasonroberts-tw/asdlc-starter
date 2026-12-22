@@ -47,7 +47,7 @@ What happens next depends on who is listening:
 
 ## 2. Partition before claiming
 
-With several issues, use the `fan-out-work` sub-agent
+With several issues, use the `fan-out-work` skill
 
 ## 3. Claim, then work in a worktree
 

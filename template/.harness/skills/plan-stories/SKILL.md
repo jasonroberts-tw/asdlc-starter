@@ -57,4 +57,4 @@ criteria or enabler, protected tests, paths and dependencies. Then run
 `node scripts/check-trace.mjs <feature id> --plan`, and fix each gap it reports. The operator MAY
 review the plan before work starts.
 
-Each story is then worked with the `work` skill, or several at once by the `fan-out-work` agent.
+Each story is then worked with the `work` skill, or several at once with the `fan-out-work` skill.
