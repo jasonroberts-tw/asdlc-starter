@@ -502,7 +502,7 @@ registration condition fails the tests, and the restored scanner passes.
 - Deploy's refusals, which belong to Deploy's own selftest.
 - Wiring the test into CI.
 - Whether the Template's prompts and skills are any good, beyond whether they let the work through.
-  The Skill evaluations under `tests/skills/` take that up for the skills (ADR 0011).
+  The Skill evaluations under `tests/skills/` take that up for the skills (ADR 0012).
 
 ## Decisions, and what each gives up
 
