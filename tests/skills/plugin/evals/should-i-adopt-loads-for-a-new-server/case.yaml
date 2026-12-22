@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: should-i-adopt-loads-for-a-new-server
+context:
+  scaffold_script: scaffold.sh

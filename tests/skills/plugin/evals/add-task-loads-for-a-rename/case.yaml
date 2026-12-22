@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: add-task-loads-for-a-rename
+context:
+  scaffold_script: scaffold.sh

@@ -1,0 +1,7 @@
+{
+  "from": "should-i-adopt-asks-for-the-problem",
+  "skill": "should-i-adopt",
+  "digest": "sha256:57c5ec2984ef76ea93c5901a848651bf5b9f83bc3576f8465357d7bb127acca4",
+  "model": "claude-sonnet-5-6",
+  "claudeVersion": "2.1.354"
+}

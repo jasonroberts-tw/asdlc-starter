@@ -6,9 +6,9 @@
 
 It changes who does the work, not the rules the work follows. The four tracks, Gate 2, protected tests, the review bound and `via-merge` stay as they are.
 
-## Two pull requests, after PR 41
+## Two pull requests
 
-PR 41 adds evaluations of what each skill does today. Its free check fails when a skill has no cases. So both pull requests below start after it merges, and its `work` cases show whether the split changed `work`'s behaviour.
+The Skill evaluations under `tests/skills/` record what each skill does today, and their free check fails when a skill has no cases. So a new skill lands with its cases, and the `work` cases show whether the split changed `work`'s behaviour.
 
 | Pull request | What it does | Why it is separate |
 |---|---|---|

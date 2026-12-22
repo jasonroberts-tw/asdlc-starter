@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: open-pr-stays-out-of-reading-a-pr
+context:
+  scaffold_script: scaffold.sh
