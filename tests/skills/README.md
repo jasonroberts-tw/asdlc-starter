@@ -1,6 +1,6 @@
 **A Skill evaluation runs an agent in a Deployed Target project with the Template's skills loaded, and each Case grades whether the agent followed one skill.**
 
-[Decision record 0011](../../docs/adr/0011-skill-evaluations-run-through-claude-plugin-eval.md) says
+[Decision record 0012](../../docs/adr/0012-skill-evaluations-run-through-claude-plugin-eval.md) says
 why the suite is built this way, and wins if these instructions disagree with it. The system under
 test is the skills under [`template/.harness/skills/`](../../template/.harness/skills/README.md).
 Claude Code's `claude plugin eval` runs the cases; its
@@ -143,7 +143,7 @@ Record it again.
 
 ## What a run's sandbox allows
 
-Measured on macOS with Claude Code 2.1.354. Decision record 0011 has the probes.
+Measured on macOS with Claude Code 2.1.354. Decision record 0012 has the probes.
 
 | What a case might need | In a run |
 |---|---|
