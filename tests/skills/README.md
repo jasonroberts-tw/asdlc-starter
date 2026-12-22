@@ -167,7 +167,7 @@ Measured on macOS with Claude Code 2.1.354. Decision record 0012 has the probes.
 
 ## What the suite leaves out
 
-- Any rule that only shows when the gates run, such as the `work` skill § 4 "A red gate is fixed
+- Any rule that only shows when the gates run, such as the `implementer` agent § 2 "A red gate is fixed
   or reported, never bypassed".
 - A design's approval, a feature's review with gaps, its reconcile after acceptance, and a pull
   request that reports a conflict. Each needs the gates to pass first.
@@ -176,7 +176,7 @@ Measured on macOS with Claude Code 2.1.354. Decision record 0012 has the probes.
 - Codex, Copilot and OpenCode.
 - What the `fan-out-work` skill does after its first step. A sweep needs green gates and a worktree for
   each lane, and a run has neither.
-- The three agents. They ship in the plugin because the skills dispatch them, and have no case of
+- The four agents. They ship in the plugin because the skills dispatch them, and have no case of
   their own.
 - CI. The suite runs by hand.
 

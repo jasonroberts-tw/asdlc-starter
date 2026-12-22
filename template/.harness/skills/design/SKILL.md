@@ -79,7 +79,7 @@ The spec names the reference machine that performance targets are measured on.
 Read `test-layers.md` beside this file first. For each planned test, state its layer, the criterion
 or NFR it covers, the scenario, which dependencies are stubbed and which are real, and the path it
 will live at. Name the test runner, and how to run one module's unit tests. Unit tests are not
-planned here, because the `work` skill writes them test-first.
+planned here, because the `implementer` agent writes them test-first.
 
 Every criterion is covered by at least one automated test at some layer. A criterion that cannot
 reasonably be automated is marked **manual-verify**, with the steps the operator performs at Review.

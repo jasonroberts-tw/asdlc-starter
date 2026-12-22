@@ -249,8 +249,8 @@ run = "node scripts/doctor.mjs --selftest"
 ["template:origin"]
 description = '''
 Says, for each file named, whether the trunk holds it as Deploy wrote it, by the digest in the Deploy
-record (`.harness/deploy.json`): a defect in such a file is the Template's, and the `work` skill's
-harness-task track has a session draft an issue for the Template. A file this project changed, or one
+record (`.harness/deploy.json`): a defect in such a file is the Template's, and the
+`implementer` agent drafts an issue for the Template. A file this project changed, or one
 Deploy never wrote, is this project's. A project with no record says so.'''
 run = "node scripts/template-origin.mjs"
 

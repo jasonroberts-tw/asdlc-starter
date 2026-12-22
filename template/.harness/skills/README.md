@@ -14,4 +14,4 @@
 | `review-feature/` | Review a feature whose stories are closed, reconcile its spec with what shipped, and close it |
 | `root-cause/` | Diagnose failures before attempting a fix; includes the source license |
 | `should-i-adopt/` | Assess an adoption decision and its integration costs |
-| `work/` | Work an issue through claiming, implementation, validation, and integration |
+| `work/` | Work an issue: verify and claim it, hand it to the `implementer` agent, then review, integrate and close it |

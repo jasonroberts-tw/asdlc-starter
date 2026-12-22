@@ -34,6 +34,15 @@ so the `protected-tests:check` gate refuses, at pre-push and in CI, a branch tha
 still on the list. Only the operator lifts a protection, by deleting the test's line in a commit of
 their own.
 
+### Implementation without supervision
+
+The `work` skill checks an issue's premise with the operator and claims it, then hands the
+implementation to the `implementer` agent. The agent works test-first on the issue's track, runs the
+gates and returns a report. It cannot ask a question while it works. So where a choice is a person's,
+it stops and returns the question with its options, instead of picking an answer nobody made. The
+session then reviews, integrates and closes the issue. The agent never opens a pull request, merges or
+closes anything.
+
 ### Review in a fresh context
 
 The `spec-reviewer` agent checks a change against its spec without seeing the implementing session's

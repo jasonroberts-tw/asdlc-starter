@@ -1,6 +1,6 @@
 ---
 name: work
-description: Work one or more issues from the task store end to end - verify the premise, claim, implement on the issue's track (a story test-first against its protected tests, a defect from a failing test, a small change from a green suite), review in a fresh context and validate. Use when asked to work, pick up or finish an issue. It ends in a pull request; say 'via-merge' to merge to local main and push nothing instead
+description: Work one or more issues from the task store end to end - verify the premise, claim, hand the implementation to the implementer agent, review it in a fresh context, integrate and close. Use when asked to work, pick up or finish an issue. It ends in a pull request; say 'via-merge' to merge to local main and push nothing instead
 ---
 
 # Work an issue with beads
@@ -45,6 +45,15 @@ What happens next depends on who is listening:
   cannot be met without it: write its smallest form. Otherwise it is a premise that does not hold,
   handled as above.
 
+Check the track's entry too, before any claim. The issue's type names its track (`AGENTS.md` §
+Delivery workflow): a `task` under a feature is a story, a `bug` is a defect, a `chore` is a small
+change, and a `task` with no feature is a harness task.
+
+- A story starts once its feature's spec on `origin/main` says `Design approved`. Without that, stop.
+- A `task` with no feature that carries the label `asset:product` is product work that skipped the
+  feature track. Stop and ask the operator, or, in an autonomous session, say so in a note and leave
+  it open.
+
 ## 2. Partition before claiming
 
 With several issues, use the `fan-out-work` skill
@@ -62,84 +71,57 @@ still applies, with what was agreed standing for the issue: each part of it is a
 that does not hold goes back to the user with its evidence before anything is filed, even a part the
 session proposed itself.
 
-## 4. Implement on the issue's track, regenerate, gate
+## 4. Hand it to the implementer
 
-The issue's type names its track (`AGENTS.md` § Delivery workflow): a `task` under a feature is a
-story, a `bug` is a defect, a `chore` is a small change, and a `task` with no feature is a harness
-task.
+Launch the `implementer` agent from the worktree, so that it starts there, and do not implement beside
+it: two writers in one worktree overwrite each other. Brief it with:
 
-- **Story.** The feature's spec on `origin/main` says `Design approved`; without that, stop. In an
-  existing codebase, `mise run gates:all` is green before the feature's first story; if it is not,
-  report and wait. When the story's protected tests do not exist yet, write them from the spec's test
-  plan, list each in `protectedTestsFile` (`policy/delivery.json`) as `<path> <issue id>`, at its place in
-  path order, and commit
-  both before any implementation code. Then implement
-  test-first with unit tests: red, green, refactor, running the module's unit tests after each green
-  step. Make those tests pass without weakening them. One that was written wrong is corrected in a
-  commit of its own that says why.
-- **Defect.** Reproduce it with a failing test at the lowest layer that shows it; where its cause is
-  not yet known, the `root-cause` skill finds it first. Commit that test before the fix, and list
-  it in `protectedTestsFile` in that commit unless it is a selftest of the harness. Then fix the code until the test passes. A fix that needs a contract, a criterion or the
-  spec changed stops here. With the operator's confirmation, it becomes feature-track work that
-  enters at the `refine` or `design` skill.
-- **Small change.** `mise run gates:all` is green before anything changes; if it is not, stop and report.
-  Then make the change.
-- **Harness task.** A `task` with no feature above it, and no `asset:product` label, is worked as
-  written: its acceptance criteria stand in for a spec. A `task` with no feature that carries
-  `asset:product` is product work that skipped the feature track. Stop and ask the operator, or, in
-  an autonomous session, say so in a note and leave it open. Where `mise run template:origin <file>`
-  says a file the fix changes is as Deploy wrote it, the defect is the Template's, and every other
-  project keeps it until the Template hears. Fix it here, and draft an issue for the Template in
-  the pull request's body, under `## For the Template`: the file's path, the Template commit, the
-  defect and the fix, and no name or detail of this project, since that repository may be public.
-  The operator files it.
+- the issue id and its track;
+- the feature's spec path, when there is one;
+- what step 1 verified, with the source of each claim;
+- that the worktree is set up, so it runs no setup command.
 
-Stage every file the change adds (`git add`) before the gates run: a new file not yet added passes
-the citations gate unread. Run `mise run gates`, the build check here.  
-Run no task name `tasks.toml` does not list. 
-A red gate is fixed or reported, never bypassed; where its cause is not yet known, the
-`root-cause` skill finds it first.
+Wait for its report. In a headless run, launch it in the foreground, since a run whose turn ends can
+stop an agent that is still working.
 
-Work found on the way that lies outside the issue's scope is filed as its own issue, never folded
-in, because a grown issue no longer matches what was planned and reviewed. File it before the pull
-request opens, so the pull request's body names the new id. File it with `foundIssueCommand` in
-`policy/vocabulary.json`. When it blocks this issue, record that dependency and stop.
-A harness task filed this way that this session must also work goes to a sub-agent, by its id,
-through § 5, and this session takes it from § 6: its reading then stays out of this context.
+## 5. Read its report
 
-Stop, write the current state into a note on the issue, and report to the operator when:
+It is `.scratch/implementer-report.md` in the worktree, since the agent's final message may not arrive.
+Act on its status:
 
-- a contract or a protected test looks wrong;
-- a criterion turns out ambiguous, or contradicts another;
-- one failure has outlasted `rootCauseMaxFixes` failed fixes (the `root-cause` skill § 6);
-- a blocking gap has outlasted `reviewMaxRounds` reviews (§ 6);
-- the work needs a module or path that another in-progress story declared;
-- the approved spec would need to change.
+- **`done`.** Check that the branch's head is the commit it names, that nothing is uncommitted and that
+  its last gates passed. Then go to § 6.
+- **`needs a decision`.** Put its question and options to the operator, and send the answer to the same
+  implementer. Where the CLI cannot resume an agent, launch a new one with the report and the answer.
+  In an autonomous session, write the question into a note, leave the issue open, and go to § 8.
+- **`blocked`.** Write what it waits for into a note on the issue, and report to the operator.
 
-## 5. Rebase and gate again
-
-As `AGENTS.md` § The gate ladder says.
+With no report, the implementer stopped early: read what the branch holds, and launch a new one with
+that in its brief. A follow-up it filed that this session must also work gets an implementer of its
+own, by its id.
 
 ## 6. Review in a fresh context
 
 Hand the `spec-reviewer` agent the scope (story, defect, small change or harness task), the issue
-id, the feature's spec path when there is one, the diff range `origin/main...HEAD` and step 5's gate output.
-Withhold this session's transcript, because a reviewer who reads the implementer's reasoning
-inherits its blind spots.
+id, the feature's spec path when there is one, the diff range `origin/main...HEAD` and the report's gate results.
+Withhold the rest of that report, because a reviewer who reads the implementer's reasoning inherits its
+blind spots.
 
-Each gap it reports carries a severity, which decides what happens next:
+Each gap it reports carries a severity, which decides what happens next. The implementer makes the
+fixes, resumed as § 5 says, with the gaps this list has it fix:
 
-- **Blocking, in the issue's scope.** Fix it, run the gates, and review again. Pass the re-review
+- **Blocking, in the issue's scope.** Have it fixed and gated, and review again. Pass the re-review
   the earlier report and the range of the fixes.
-- **Minor, in code or a test.** Fix it in the same pass and run the gates. It earns no review of
-  its own, because a round spent on small fixes finds more of them.
+- **Minor, in code or a test.** Have it fixed in the same pass. It earns no review of its own,
+  because a round spent on small fixes finds more of them.
 - **Minor, in wording.** List it in the pull request's body, or with `via-merge` in the close
   reason, and leave it: its fix is new wording no review reads.
 - **Outside the issue's scope.** Note it on the issue that already carries it (`bd search`), or
-  file it at once as § 4 says. Tell the operator which.
+  file it at once with `foundIssueCommand` (`policy/vocabulary.json`). Tell the operator which.
 
-Other skills act on the `adversarial-verifier` agent's report by this section: a claim it refutes
-or finds stale is blocking, and one it cannot verify is minor wording.
+Other skills act on the `adversarial-verifier` agent's report by this section, and their session makes
+the fixes itself: a claim it refutes or finds stale is blocking, and one it cannot verify is minor
+wording.
 
 Stop after `reviewMaxRounds` reviews (`policy/agent-workflows.json`), the first included. When a
 blocking gap is open then, make no further fix: give the operator each open gap with its evidence
@@ -151,7 +133,8 @@ operator goes into a note on the issue, and the issue stays open.
 ## 7. Integrate with main
 
 - **`via-pr`, or no route named.** Use the `open-pr` skill, naming the `spec-reviewer` as the
-  review that read this change, and wait for it.
+  review that read this change, and wait for it. The body carries the report's `## For the Template`
+  draft, when there is one, and the operator files it.
 - **`via-merge`**, in the operator's own words only. Merge to local `main` and push nothing. Tell
   the operator that `main` is ahead of origin, so no new worktree holds this work until a pull
   request carries it.
@@ -168,4 +151,4 @@ naming the commit(s), pull request if one was created, and any issue it waits on
 ## 9. Report
 
 Keep it short. It says what step 1 verified and where, what changed and what was
-regenerated. It ends with the issue's final state and every follow-up filed.
+regenerated, and any decision the operator made on the way. It ends with the issue's final state and every follow-up filed.

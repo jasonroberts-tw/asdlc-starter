@@ -18,7 +18,7 @@ export const claude = {
   },
   replacements: {
     CLI_WORKTREE_CREATE: 'call `EnterWorktree` with the name `<issue id>-<slug>`',
-    CLI_LANE_LAUNCH: 'Launch each lane with the Agent tool\'s `isolation: "worktree"`, which gives it a worktree of its own.',
+    CLI_LANE_LAUNCH: 'Launch each lane as the `implementer` agent, with the Agent tool\'s `isolation: "worktree"`, which gives it a worktree of its own.',
     // Both finishes leave the worktree before they act on the primary checkout. Measured on Claude
     // Code 2.1.302 and 2.1.322 (docs/adr/0008): inside a worktree it made, the CLI refuses
     // `git -C <primary>` and `cd <primary> && git`, and `ExitWorktree` refuses action `remove` once
