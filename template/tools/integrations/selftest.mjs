@@ -44,10 +44,12 @@ test('Claude remains the default and renders the existing hooks and licensed ski
   assert.ok(!settings.hooks.WorktreeCreate && !settings.hooks.WorktreeRemove)
   assert.equal(files.get('CLAUDE.md'), 'Read @AGENTS.md\n')
   assert.ok(files.has('.claude/skills/root-cause/LICENSE'))
-  assert.ok(files.get('.claude/agents/fan-out-work.md').includes('name: fan-out-work'))
+  // The dispatcher is a skill: launched as an agent, one got none of its lanes' reports.
+  assert.ok(files.get('.claude/skills/fan-out-work/SKILL.md').includes('name: fan-out-work'))
+  assert.ok(!files.has('.claude/agents/fan-out-work.md'))
   assert.ok(files.get('.claude/skills/work/SKILL.md').includes('call `EnterWorktree` with the name `<issue id>-<slug>`'))
   assert.ok(files.get('.claude/skills/work/SKILL.md').includes('`node scripts/setup-worktree.mjs`'))
-  assert.ok(files.get('.claude/agents/fan-out-work.md').includes('isolation: "worktree"'))
+  assert.ok(files.get('.claude/skills/fan-out-work/SKILL.md').includes('isolation: "worktree"'))
   assert.ok(!files.get('.claude/skills/work/SKILL.md').includes('{{'))
   // Inside a worktree it made, Claude Code refuses a git command aimed at the primary checkout, and
   // `ExitWorktree` refuses action `remove` once the branch holds a commit (docs/adr/0008). On
@@ -83,8 +85,8 @@ test('Codex renders discoverable skills, native TOML agents, and supported comma
   assert.ok(files.get('.agents/skills/work/SKILL.md').includes('HARNESS_CLI=codex'))
   assert.ok(!files.get('.agents/skills/work/SKILL.md').includes('EnterWorktree'))
   // The lane launch its dispatcher is given names the worktree script, and no Claude tool.
-  assert.ok(files.get('.codex/agents/fan-out-work.toml').includes('HARNESS_CLI=codex bash'))
-  assert.ok(!files.get('.codex/agents/fan-out-work.toml').includes('isolation:'))
+  assert.ok(files.get('.agents/skills/fan-out-work/SKILL.md').includes('HARNESS_CLI=codex bash'))
+  assert.ok(!files.get('.agents/skills/fan-out-work/SKILL.md').includes('isolation:'))
   assert.ok(!files.get('.agents/skills/open-pr/SKILL.md').includes('ExitWorktree'))
   assert.ok([...files.keys()].every((file) => !file.startsWith('.claude/') && file !== 'CLAUDE.md'))
 })

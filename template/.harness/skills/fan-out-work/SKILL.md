@@ -1,12 +1,12 @@
 ---
 name: fan-out-work
-description: Dispatch the ready issues of the task store to parallel lanes, one fresh agent per lane in its own worktree, and integrate what they produce. Use when asked to sweep, fan out or parallelise ready work, as the session itself
+description: Dispatch the ready issues of the task store to parallel lanes, one fresh agent per lane in its own worktree, and integrate what they produce. Use when asked to sweep, fan out or parallelise ready work
 ---
 
 # Fan out ready work
 
-You are the dispatcher, in the session the user started: one launched as a named agent got none of
-its lanes' reports. You do not implement.
+You are the dispatcher. This runs in the session the user started, never in a sub-agent: a dispatcher
+launched as an agent got none of its lanes' reports. You do not implement.
 
 ## 1. Pre-flight the trunk
 

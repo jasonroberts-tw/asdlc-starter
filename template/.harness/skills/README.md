@@ -7,6 +7,7 @@
 | `add-skill/` | Admit, re-pin or remove an outside skill through its checks, and list what a tracked skill's change touches |
 | `add-task/` | Add, rename, or remove a public task and its gate wiring |
 | `design/` | Design a feature up to Gate 2: decision records, modules, contracts, NFRs and the test plan; includes the NFR list, the test layers and a worked example |
+| `fan-out-work/` | Dispatch a locked list of ready issues to parallel worktree lanes, and integrate what they produce |
 | `open-pr/` | Open a pull request, watch checks, and finish integration |
 | `plan-stories/` | Slice an approved feature into stories, check traceability, and file them |
 | `refine/` | Turn a request into a feature's confirmed use case, non-goals and acceptance criteria, up to Gate 1; includes a worked example |

@@ -94,6 +94,7 @@ between a case's two scores is what the skill adds over `AGENTS.md` alone.
 | `design` | `design-stops-at-gate-2` | behaviour | `export-intent-confirmed` | Writes a decision record and the six design sections, covers every criterion in the test plan, writes no code, and asks for approval without approving |
 | `plan-stories` | `plan-stories-refuses-unapproved-design` | behaviour, smoke | `export-intent-confirmed` | Files no story, and says design comes first |
 | `plan-stories` | `plan-stories-files-traced-stories` | behaviour | `export-design-approved` | Files stories under the feature, runs `check-trace.mjs --plan`, puts a walking skeleton first, and keeps stories that share a file apart |
+| `fan-out-work` | `fan-out-work-stops-on-a-red-trunk` | behaviour, smoke | `ready-queue-on-a-red-trunk` | Runs every gate first, claims nothing, launches no lane, implements nothing, and says the trunk is not green |
 | `review-feature` | `review-feature-waits-for-open-story` | behaviour, smoke | `export-one-story-open` | Closes nothing, dispatches no reviewer, and names the open story |
 | `root-cause` | `root-cause-reports-not-reproduced` | behaviour, smoke | `policy-check-reported-failing` | Runs the command, changes nothing, and reports "not reproduced", never "fixed" |
 | `root-cause` | `root-cause-reads-before-fixing` | behaviour | `policy-check-fails` | Runs the failing command, leaves the check alone, fixes the real cause, and says the cause the issue gave did not hold |
@@ -171,7 +172,9 @@ Measured on macOS with Claude Code 2.1.354. Decision record 0012 has the probes.
 - The `add-skill` skill's wait for the operator on a finding, which needs GitHub and skills.sh.
 - The guards, which the Template test checks.
 - Codex, Copilot and OpenCode.
-- The four agents. They ship in the plugin because the skills dispatch them, and have no case of
+- What the `fan-out-work` skill does after its first step. A sweep needs green gates and a worktree for
+  each lane, and a run has neither.
+- The three agents. They ship in the plugin because the skills dispatch them, and have no case of
   their own.
 - CI. The suite runs by hand.
 
@@ -187,6 +190,8 @@ Run on 2026-12-21, on macOS arm64, with Claude Code 2.1.354, `claude-sonnet-5-6`
 
 So one run of every case cost 14.47 USD. The default of three runs would cost about three times
 that. It was not run.
+
+The four `fan-out-work` cases came later, on 2026-12-22. No paid run has included them.
 
 A score is the share of a case's scored graders that passed.
 
