@@ -36,10 +36,10 @@
  * run each) on a macOS 26.7.1 laptop with Node 26.8.1, 2026-10-02.
  */
 import { spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { editPolicy, HEADER_FIELDS, POLICY_DIR, parseRecord, readPolicy, readRecords } from '../tools/lib/policy.ts'
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -177,9 +177,12 @@ function cases() {
   ]
 }
 
+/** Node, with the records under `dir` as the loader's. */
+const nodeOver = (dir, ...args) =>
+  spawnSync(process.execPath, ['--no-warnings', ...args], { cwd: dir, env: { ...process.env, POLICY_ROOT: dir }, encoding: 'utf8' })
+
 /** The loader's command line over a copy of the records, as a prompt or a workflow's command runs it. */
-const loader = (dir, ...args) =>
-  spawnSync(process.execPath, ['--no-warnings', LOADER, ...args], { cwd: dir, env: { ...process.env, POLICY_ROOT: dir }, encoding: 'utf8' })
+const loader = (dir, ...args) => nodeOver(dir, LOADER, ...args)
 
 /** Why a run of the loader is not `status` with stdout `out` and stderr matching `err`, or null. */
 function ran(run, status, { out, err } = {}) {
@@ -213,6 +216,20 @@ function loaderCases() {
     { name: 'loader: a key no record holds is refused, by its name', check: (dir) => ran(loader(dir, 'noSuchKey'), 1, { err: /^policy: no record under policy\/ holds `noSuchKey`/ }) },
     { name: 'loader: a prefix with no value is refused', check: (dir) => ran(loader(dir, '--prefix'), 2, { err: /^policy: --prefix needs a value/ }) },
     { name: 'loader: no key and no prefix is refused', check: (dir) => ran(loader(dir), 2, { err: /^policy: name at least one key or --prefix/ }) },
+    {
+      name: 'loader: run through a symlinked checkout, it refuses the same',
+      check: (dir) => {
+        symlinkSync(REPO_ROOT, join(dir, 'link'), 'junction')
+        return ran(nodeOver(dir, join(dir, 'link/tools/lib/policy.ts'), 'noSuchKey'), 1, { err: /^policy: no record under policy\/ holds `noSuchKey`/ })
+      },
+    },
+    {
+      name: 'loader: an import runs no command line, with no script named and with an argument that is no file',
+      check: (dir) => {
+        const load = ['--input-type=module', '--eval', `await import(${JSON.stringify(pathToFileURL(LOADER).href)}); console.log('imported')`]
+        return ran(nodeOver(dir, ...load), 0, { out: 'imported', err: /^$/ }) ?? ran(nodeOver(dir, ...load, 'noSuchFile'), 0, { out: 'imported', err: /^$/ })
+      },
+    },
     {
       name: 'loader: a key two records define is refused for every reader, naming both',
       doctor: editRecord('tool-settings.json', (d) => {

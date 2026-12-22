@@ -2,8 +2,8 @@
  * node --test tests/template/checks.selftest.mjs; needs Node and git, no npm, Deploy or credential.
  */
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -161,4 +161,13 @@ test('skills hook refuses a clone whose checkout hook does not sync', { skip: !T
   const root = skillsClone(t, false)
   assert.throws(() => checkSkillsHook(root), /post-checkout did not sync the changed record/)
   assert.equal(git(root, 'branch', '--show-current').trim(), 'main')
+})
+test('checks.mjs gives the same result through a symlinked checkout', (t) => {
+  const link = join(mkdtempSync(join(tmpdir(), 'template-link-')), 'link')
+  symlinkSync(import.meta.dirname, link, 'junction')
+  t.after(() => rmSync(dirname(link), { recursive: true, force: true }))
+  for (const directory of [import.meta.dirname, link]) {
+    const run = spawnSync(process.execPath, [join(directory, 'checks.mjs'), 'no-such'], { encoding: 'utf8' })
+    assert.deepEqual([run.status, run.stderr], [1, 'FAIL Unknown check: no-such\n'], directory)
+  }
 })

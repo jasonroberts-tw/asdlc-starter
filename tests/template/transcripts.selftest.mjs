@@ -2,7 +2,8 @@
  * node --test tests/template/transcripts.selftest.mjs; pure fixtures, no CLI, model or npm.
  */
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -100,4 +101,13 @@ for (const subtype of ['error_max_turns', 'error_max_budget_usd']) {
 }
 test('an incomplete transcript cannot pass as a completed agent run', (t) => {
   assert.throws(() => checkAgentResult(transcript(t, [call('status', 'git status')])), /agent result missing/)
+})
+test('transcripts.mjs gives the same result through a symlinked checkout', (t) => {
+  const link = join(mkdtempSync(join(tmpdir(), 'template-link-')), 'link')
+  symlinkSync(import.meta.dirname, link, 'junction')
+  t.after(() => rmSync(dirname(link), { recursive: true, force: true }))
+  for (const directory of [import.meta.dirname, link]) {
+    const run = spawnSync(process.execPath, [join(directory, 'transcripts.mjs'), 'no-such'], { encoding: 'utf8' })
+    assert.deepEqual([run.status, run.stderr], [1, 'FAIL unknown transcript check: no-such\n'], directory)
+  }
 })

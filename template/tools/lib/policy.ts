@@ -31,7 +31,7 @@
  * NEEDS. The committed records, or a `git` function to read them at a commit (`readPolicyAt`). No
  * network. Side-effect free on import.
  */
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -194,4 +194,8 @@ function main(argv: string[]): number {
   return 0
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = main(process.argv.slice(2))
+// By real path: Node resolves a symlink in this module's path and leaves it in `process.argv[1]`, so a
+// match by name ran nothing, and exited 0, under a symlinked checkout.
+if (existsSync(process.argv[1] ?? '') && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+  process.exitCode = main(process.argv.slice(2))
+}

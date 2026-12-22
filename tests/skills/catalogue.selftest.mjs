@@ -10,7 +10,8 @@
  * Needs Node, and a built suite (`build.mjs`) for the first test. No model and no network.
  */
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -125,4 +126,17 @@ test('a reply case with no history, and a history on a case that is no reply, ar
 test('a scaffold its case.yaml does not name is reported', () => {
   const problems = problemsAfter(({ evals }) => writeFileSync(join(evals, 'alpha-stops/scaffold.sh'), '#!/bin/sh\n'))
   assert.deepEqual(problems, ['alpha-stops: scaffold.sh is not named by case.yaml'])
+})
+
+test('the check says the same through a symlinked checkout', () => {
+  const root = mkdtempSync(join(tmpdir(), 'skill-eval-link-'))
+  try {
+    symlinkSync(import.meta.dirname, join(root, 'link'), 'junction')
+    const [direct, linked] = [import.meta.dirname, join(root, 'link')].map((directory) => {
+      const r = spawnSync(process.execPath, [join(directory, 'catalogue.mjs')], { encoding: 'utf8' })
+      return { status: r.status, output: r.stdout + r.stderr }
+    })
+    assert.notEqual(direct.output, '')
+    assert.deepEqual(linked, direct)
+  } finally { rmSync(root, { recursive: true, force: true }) }
 })

@@ -6,8 +6,7 @@
  * Needs Claude Code and an explicitly supplied model credential. No personal configuration is read.
  */
 import { spawn } from 'node:child_process'
-import { createWriteStream, readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { createWriteStream, existsSync, readFileSync, realpathSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { checkAgentResult } from './transcripts.mjs'
 
@@ -66,7 +65,7 @@ export async function runAgent({ phase, root, promptFile, transcript, log }) {
   checkAgentResult(transcript)
   if (result.code !== 0) throw new Error('agent CLI exited ' + result.code + (result.signal ? ' (' + result.signal + ')' : ''))
 }
-if (resolve(process.argv[1] ?? '') === fileURLToPath(import.meta.url)) {
+if (existsSync(process.argv[1] ?? '') && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   try {
     const [phase, root, promptFile, transcript, log] = process.argv.slice(2)
     await runAgent({ phase, root, promptFile, transcript, log })

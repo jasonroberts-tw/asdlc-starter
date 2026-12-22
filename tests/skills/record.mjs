@@ -29,7 +29,7 @@
  * (`build.mjs`), Claude Code signed in, and `out/tools` first on PATH, which this sets itself.
  */
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -84,7 +84,7 @@ function recordSource(source) {
   return { history, last, claudeVersion: outcome.claudeVersion }
 }
 
-if (resolve(process.argv[1] ?? '') === fileURLToPath(import.meta.url)) {
+if (existsSync(process.argv[1] ?? '') && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   try {
     const cases = process.argv.slice(2)
     if (!cases.length) throw new Error('usage: node tests/skills/record.mjs <reply case> [<reply case> ...]')

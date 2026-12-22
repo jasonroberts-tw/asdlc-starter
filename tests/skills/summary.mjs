@@ -14,8 +14,8 @@
  * marks a result the tool cut short. Exit 0 always: `run.ps1` takes the verdict from the tool's
  * own exit code. Needs Node only.
  */
-import { readFileSync } from 'node:fs'
-import { basename, resolve } from 'node:path'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const money = (value) => '$' + (value ?? 0).toFixed(2)
@@ -49,7 +49,7 @@ export function summarize(result, label) {
   return lines
 }
 
-if (resolve(process.argv[1] ?? '') === fileURLToPath(import.meta.url)) {
+if (existsSync(process.argv[1] ?? '') && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   for (const file of process.argv.slice(2)) {
     console.log(summarize(JSON.parse(readFileSync(file, 'utf8')), basename(file, '.json')).join('\n'))
   }
