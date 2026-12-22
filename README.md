@@ -243,6 +243,20 @@ Without one, the summary explicitly skips both agent steps. Use `-RequireAgent` 
 include them. [Test instructions](tests/template/README.md) cover credentials, limits, `-Ref`,
 `-NoCache`, and saved artifacts. [The test plan](plans/template-test-plan.md) defines acceptance.
 
+Run the Skill evaluations, which check that an agent follows each of the Template's skills, or their
+free checks alone:
+
+```powershell
+pwsh -NoProfile -File tests/skills/run.ps1
+pwsh -NoProfile -File tests/skills/run.ps1 -Selftest
+```
+
+Every case is a paid model run on the account Claude Code is signed in to. `-Smoke` runs one case
+for each skill, and `-Skill <name>` runs one skill's cases. [Evaluation instructions](tests/skills/README.md)
+cover the cases, what they cost and what they leave out, and
+[decision record 0011](docs/adr/0011-skill-evaluations-run-through-claude-plugin-eval.md) has the
+reasons.
+
 To render integrations for an existing project that already has the common Template files:
 
 ```sh
