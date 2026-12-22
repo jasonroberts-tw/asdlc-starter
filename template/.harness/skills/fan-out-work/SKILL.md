@@ -60,6 +60,10 @@ final message may not arrive (not verified against the CLI). Take the branch fro
 from the notice, which names the branch the worktree had before its setup renamed it. Act on a report
 that is not `done` as the `work` skill § 5 says, while the other lanes go on.
 
+A lane that stopped before it committed anything may have no worktree left, because the CLI can remove
+an unchanged one, and the report file goes with it. Its final message is then the report. Send the
+operator's answer to a new implementer, briefed as the lane was, with that report and the answer.
+
 ## 5. Integrate on your own branch
 
 As each lane reports `done`, cherry-pick its commits onto your branch. Resolve any conflict there,
