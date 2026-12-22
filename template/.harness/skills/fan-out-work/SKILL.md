@@ -71,10 +71,12 @@ measured without the others' work, then run
 
 ## 6. Open the pull request and watch its checks
 
-Before it opens, the `work` skill § 6 reviews your branch once for each issue the lanes carried,
-and each issue's reviews count against `reviewMaxRounds` on their own. A lane's implementer fixes only
-the gaps § 6 has it fix. An issue that reaches the bound with a blocking gap open goes to the operator, who
-decides whether the pull request carries it.
+Before it opens, launch the `spec-reviewer` agent on your branch once for each issue the lanes
+carried, as the `work` skill § 6 says. One review of the whole branch, or another agent's, does not
+stand in for these, because each issue is judged against its own criteria. Each issue's reviews count
+against `reviewMaxRounds` on their own. A lane's implementer fixes only the gaps § 6 has it fix. An
+issue that reaches the bound with a blocking gap open goes to the operator, who decides whether the
+pull request carries it.
 Name that review to `open-pr`. Once it reports the merge, close each issue the lanes carried as the
 `work` skill says.
 
