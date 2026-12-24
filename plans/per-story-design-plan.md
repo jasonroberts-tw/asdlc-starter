@@ -77,11 +77,12 @@ Each one leaves the Template working.
 | `.harness/skills/fan-out-work/SKILL.md` | Dispatches no story whose feature uses the new form, until pull request 3 |
 | `.harness/skills/review-feature/SKILL.md` | Sends a gap to `specify`, or to a new story |
 | `.harness/skills/open-pr/SKILL.md`, `scripts/gh-as-app.mjs` | Open a story's pull request as a draft, and mark it ready later |
-| `scripts/doctor.mjs` | Warns when `main` keeps an old approval after new commits, because an approved design would then approve the code |
+| `.harness/skills/refine/`, `.harness/skills/specify/` | Stop at their first step in a project with no App, and say how to set one up. `refine` checks too, so that nobody confirms a feature whose stories cannot start |
+| `scripts/doctor.mjs` | Warns when a project has no App, because no new story can start there. Warns when `main` keeps an old approval after new commits, because an approved design would then approve the code |
 | `.harness/agents/spec-reviewer.md`, `implementer.md` | Read both specs. The reviewer checks that the approval commit comes before the code |
 | `AGENTS.md`, `.harness/skills/README.md`, `policy/vocabulary.json`, `policy/prompt-budgets.json` | The new names and the per-story gate |
 
-Outside `template/`: `INSTALL.md` § 8 asks for that ruleset option. The root `README.md` changes too, and so do the Skill evaluations: the five `design` cases become `specify` cases. The five `plan-stories` cases become `refine` cases or go. The history that two `refine` reply cases resume is recorded again, because it holds the old skill's text.
+Outside `template/`: `INSTALL.md` says that feature work needs the App, and its § 8 asks for that ruleset option. The root `README.md` changes too, and so do the Skill evaluations: the five `design` cases become `specify` cases. The five `plan-stories` cases become `refine` cases or go. The history that two `refine` reply cases resume is recorded again, because it holds the old skill's text.
 
 ### 3. Stories in parallel
 
@@ -101,7 +102,7 @@ Given on 2026-12-24:
 2. **Several approvals in one sitting:** yes, for stories that do not depend on each other. A lesson from building one can undo another that was approved with it.
 3. **Sweeps skip new-form stories between pull requests 2 and 3:** yes. A Target updated in that window works its new stories one at a time.
 
-One question follows from the first answer, for pull request 2. **A Target with no GitHub App has no second identity.** Its operator opens every pull request, and GitHub refuses their review.
+4. **A Target with no GitHub App:** the feature track requires the App. The operator of a Target without one opens every pull request, and GitHub refuses their review. Such a Target starts no new story until the App is set up. A feature already approved whole, and the other three tracks, go on without it.
 
 ## Risks
 

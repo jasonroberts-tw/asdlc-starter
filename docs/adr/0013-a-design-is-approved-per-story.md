@@ -27,6 +27,7 @@ The operator settled these on 2026-12-24, with the plan for step 2:
 2. **A story's specification is a file of its own,** `<story id>.md` beside the feature's spec. Two stories worked at once then edit no shared file.
 3. **The specification cites the review.** A script reads the review from GitHub and writes it in. The delivery hook reads that line on every edit, and a CI step asks GitHub whether the review is real.
 4. **The operator may approve several specifications in one sitting,** when those stories do not depend on each other. An early story can still undo a specification approved with it.
+5. **The feature track needs the GitHub App.** Without one, the operator opens every pull request, and GitHub refuses their review. The other option was to let the session record a spoken approval there. It was rejected, because a session could then write an approval nobody gave, and CI could not tell.
 
 ## What makes a step a skill or an agent
 
@@ -69,7 +70,7 @@ The operator has approved the per-story design and the pull requests above. The 
 - **The operator approves more often.** One Target's epic had 4 features and 19 stories, and one pass designed all of it (E1). Under this record it would take 19 approvals.
 - **An approval is easier to fake.** The delivery hook reads the approval from `origin/main` today, because a session's own branch cannot change that. An approval on the story's branch is a line the session itself could write. The hook would still stop a slip, which is all `0006-the-guards-stop-a-slip.md` asks of it. The CI step catches an approval nobody gave, once the branch is pushed.
 - **An approved design must not approve the code.** The review stands on the pull request that later carries the code. `main`'s ruleset must therefore dismiss an approval when new commits arrive, and nothing in the Template asks for that today.
-- **A Target with no App cannot approve this way.** In `solo` mode the operator opens every pull request, so GitHub refuses their review. Step 2's second pull request has to say what such a Target does.
+- **A Target with no App starts no new story until it has one.** A feature already approved whole keeps its approval, and the other three tracks need no design approval, so both go on without the App.
 - **A rejected design is found before its code, and a rejected pull request costs both.** The specification and the code merge together, so a reviewer who first objects to the design at that point sends back finished work.
 - **The slicing decision must be in the spec.** Stories live in the Tracker, which a pull request does not show. Refine writes the slices and the reason for them into the feature's spec, so the operator approves them there.
 - **An early story can lock in a choice that a later one overturns.** Decision records under a Target's `docs/decisions/` hold what several stories share. They limit this cost and do not remove it.
@@ -88,7 +89,6 @@ The operator has approved the per-story design and the pull requests above. The 
 
 ## Left open
 
-- What a Target with no GitHub App does at Gate 2 (step 2).
 - Whether the implementer may see a failing acceptance test, or only the criterion it breaks (step 3).
 - What makes a change low risk, and whether a session may merge one. Today `open-pr` § 6 forbids it (step 4).
 - Feature flags. The diagram puts each story behind one, and the Template never mentions them.
