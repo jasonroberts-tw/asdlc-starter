@@ -151,6 +151,6 @@ The evaluations and trials cost money, so each needs the operator's yes and a ca
 - **E1.** `guard-delivery.mjs` matches `Design approved` or `Shipped` in `<specDirectory>/<feature id>.md` on `origin/main`.
 - **E2.** `check-trace.mjs` reads the criteria and the test plan from the one file that the feature's `spec_id` names.
 - **E3.** On 2026-12-24, in a scratch Tracker, a story took a `--spec-id` of its own and `bd children --json` returned it. So `check-trace.mjs` needs no extra call for each story.
-- **E4.** On 2026-12-24, in a scratch repository, a fresh worktree switched to an existing `agent/` branch that held a commit. The shared config was locked, and git did not write to it. So `--resume` is possible in git. Claude Code's own isolation was not tried.
+- **E4.** On 2026-12-24, in a scratch repository, a fresh worktree switched to an existing `agent/` branch that held a commit. The shared config was locked, and git did not write to it. So `--resume` is possible in git. Claude Code's own isolation was tried in the trial of E6.
 - **E5.** `fan-out-work` § 5 and § 6 cherry-pick every lane onto one branch and open one pull request.
-- **Not verified.** Whether one Claude Code session can move between several stories' worktrees, which question 2's option A may need.
+- **E6.** The two-story trial of 2026-12-24 met its condition: two branches, each with a pull request of its own. One Claude Code session moved between both stories' worktrees, as question 2's option A needs. ADR 0013 E4 records the trial and the fault it showed in the reviews.

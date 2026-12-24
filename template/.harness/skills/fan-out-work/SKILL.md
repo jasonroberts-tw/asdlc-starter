@@ -109,8 +109,12 @@ operator's answer to a new implementer, briefed as the lane was, with that repor
 ## 6. For stories: a pull request each
 
 As each lane reports `done`, enter its worktree and take the story through the `work` skill § 5 to § 7,
-on its own branch. Never cherry-pick one story's commits onto another's branch, because the operator
-approved each design on its own pull request. When `open-pr` waits for a review or a merge, leave its
+on its own branch. Launch its `spec-reviewer` from inside that worktree, and stay there until the
+review reports. Only then enter another story's worktree. A reviewer works where you launch it, so one
+launched from another story's worktree tests that story's code.
+
+Never cherry-pick one story's commits onto another's branch, because the operator approved each
+design on its own pull request. When `open-pr` waits for a review or a merge, leave its
 watcher running and take up the next lane that has reported.
 
 After one merges, run `git fetch origin`, and for each other open one `git merge-tree --write-tree

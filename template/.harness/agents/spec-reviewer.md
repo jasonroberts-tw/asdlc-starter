@@ -44,6 +44,11 @@ Run each check's command as its own call, with no `cd`, loop, `$(…)` or variab
 file with the file-writing tool, under `.scratch/`, never with a here-document or a redirect. You
 start where the parent works, and a CLI can refuse a compound command inside a worktree.
 
+Never switch the worktree to another branch or commit, not even to switch it back: another agent may
+be running a check there. First run `git log -1 --format=%H`. When you were given a head commit and
+it names another, or the CLI refuses git in the worktree you were given, run no check: report that the
+parent must launch you from inside that worktree.
+
 Report:
 
 - one row per gap: its severity, what is missing or wrong, its evidence (file and line, or a command

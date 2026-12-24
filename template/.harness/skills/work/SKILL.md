@@ -118,7 +118,8 @@ own, by its id.
 ## 6. Review in a fresh context
 
 Hand the `spec-reviewer` agent the scope (story, defect, small change or harness task), the issue
-id, the paths of the specification and the feature's spec when there are any, the diff range `origin/main...HEAD` and the report's gate results.
+id, the paths of the specification and the feature's spec when there are any, the head commit, the
+diff range `origin/main...HEAD` and the report's gate results.
 Withhold the rest of that report, because a reviewer who reads the implementer's reasoning inherits its
 blind spots.
 
