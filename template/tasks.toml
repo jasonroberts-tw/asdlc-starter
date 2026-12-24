@@ -163,11 +163,29 @@ run = "node scripts/hooks/worktree-hooks.selftest.mjs"
 description = '''
 The delivery guard, negative-tested over a scratch repository with a stub `bd`: an edit to a
 protected test and an edit that drops one from the list, by Edit, Write and Codex patch; a story
-writing code before its feature's spec on `origin/main` says `Design approved`, and a feature's
-own branch writing code; each beside a control that passes, and the guard failing open with no
+writing code before its own specification at HEAD is approved and cites a review, or its feature's
+spec on `origin/main` says `Design approved`, and a feature's own branch writing code; each beside a control that passes, and the guard failing open with no
 `bd` or a `bd` that errors. Without it the guard could stop refusing either edit, and every commit
 and push would still pass.'''
 run = "node scripts/hooks/guard-delivery.selftest.mjs"
+
+["design-approval:check"]
+description = '''
+The design-approval gate over the story specifications this branch changes against `origin/main`. It
+asks GitHub whether the review a specification cites is a person's approval of this text on this
+branch's pull request, and refuses code beside a specification that is not approved. It is a CI step
+and no pre-push job, because it needs the network. Without it, a session could write its own approval
+and only the pull request's reader could see that nobody gave it.'''
+run = "node scripts/check-design-approval.mjs"
+
+["design-approval:selftest"]
+description = '''
+The design-approval gate, negative-tested over a scratch checkout and a stub `gh`: code beside a
+draft, a review by an App or by the pull request's author, one on another branch or in another
+repository, one GitHub does not have, a specification changed after its review, and a GitHub that does
+not answer, each beside a control that passes; then `--record`, which writes an approval that stands and
+nothing else. Without it the gate could pass an approval nobody gave.'''
+run = "node scripts/check-design-approval.mjs --selftest"
 
 ["protected-tests:check"]
 description = '''
@@ -193,9 +211,10 @@ run = "node scripts/check-protected-tests.mjs --selftest"
 description = '''
 The traceability check, negative-tested: a criterion no story cites, one the test plan leaves out,
 one no tracked test names, a story that cites nothing and names no enabler, and a story citing an
-ID the spec does not define, each beside a control with no gap; then the command end to end over a
+ID the spec does not define, each beside a control with no gap, for a feature with one test plan, for
+one whose stories each hold their own, and for one story alone; then the command end to end over a
 scratch checkout through `TRACE_CHECK_ROOT` and a stub `bd`. The check itself runs on one feature
-by its id, from the `plan-stories` and `review-feature` skills, so no hook runs it. Without this a
+or story by its id, from the `plan-stories` and `review-feature` skills, so no hook runs it. Without this a
 gap could stop being reported and Review would start on a feature with a criterion nothing built.'''
 run = "node scripts/check-trace.mjs --selftest"
 

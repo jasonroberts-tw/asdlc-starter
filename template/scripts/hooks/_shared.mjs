@@ -140,6 +140,24 @@ export function toRepoRel(filePath, root = ROOT) {
 }
 
 /**
+ * What a spec's header lines say about its approval: its status, whether that status is
+ * `Design approved`, the feature a story's specification names, and the GitHub review it cites as the
+ * operator's approval. A feature's spec names no feature. `guard-delivery.mjs` and
+ * `scripts/check-design-approval.mjs` both read it here, so they cannot disagree on what approved is.
+ */
+export function specHeader(text) {
+  const line = (name) => new RegExp(`^\\*\\*${name}:\\*\\*[ \\t]*(.*?)[ \\t]*\\r?$`, 'm').exec(text ?? '')?.[1] || null
+  const status = line('Status')
+  const cited = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)#pullrequestreview-(\d+)$/.exec(line('Approval') ?? '')
+  return {
+    status,
+    feature: line('Feature'),
+    approved: /^Design approved\b/.test(status ?? ''),
+    review: cited && { owner: cited[1], repository: cited[2], pull: cited[3], id: cited[4] },
+  }
+}
+
+/**
  * The first 2,000 bytes of a file -- its header and nothing else.
  *
  * The window matters. An emitter contains the literal string "GENERATED ... DO NOT EDIT BY HAND"

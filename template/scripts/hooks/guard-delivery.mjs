@@ -1,6 +1,6 @@
 /**
  * PreToolUse hook. Refuses the two edits the delivery workflow forbids (AGENTS.md § Delivery
- * workflow): a change to a protected test, and code written for a feature before the operator
+ * workflow): a change to a protected test, and code written for a story before the operator
  * approved its design at Gate 2.
  *
  * THE FAILURE THIS PREVENTS. No incident yet. Were it wrong, a session could change a test until it
@@ -10,9 +10,10 @@
  *
  * EACH INPUT IS READ WHERE A SESSION'S EDIT CANNOT MOVE IT. `policy/delivery.json` is read as
  * `origin/main` has it (HEAD where there is no remote), so a session cannot widen
- * `beforeApprovalPaths` or move the list by editing its own copy. A story's spec is
- * `<specDirectory>/<feature id>.md` on `origin/main`, never the tracker's `spec_id`, which a
- * session can point at another feature's approved spec.
+ * `beforeApprovalPaths` or move the list by editing its own copy. A spec is found by its issue's id,
+ * `<specDirectory>/<id>.md`, never by the tracker's `spec_id`, which a session can point at another
+ * issue's approved spec. A story's own specification is the one input its branch can move: GATE 2 says
+ * what holds it.
  *
  * PROTECTED TESTS, EVERYWHERE. The list is the file `protectedTestsFile` names, one
  * `<path> <issue id>` per line, read as `origin/main` has it (HEAD where there is no
@@ -33,9 +34,18 @@
  *
  * GATE 2, ON AN AGENT BRANCH. A worktree named `<issue id>-<slug>` is on `agent/<issue id>-<slug>`,
  * and one `bd show` over every dash-prefix of the name finds the issue. On a feature's or an epic's
- * branch, and on a story's branch until its feature's spec on `origin/main` says `Design approved`
- * or `Shipped`, the hook refuses every path outside `beforeApprovalPaths`. Reading `origin/main`
- * means the approval is the merged design pull request, which a session's own branch cannot change.
+ * branch, and on a story's branch until its design is approved, the hook refuses every path outside
+ * `beforeApprovalPaths`. A story's design is approved in one of two forms:
+ *
+ *   - its own specification, as the branch's HEAD has it, says `Design approved` and cites the
+ *     operator's review of the pull request on an `**Approval:**` line. An edit that is not committed
+ *     opens nothing, so the approval is a commit the pull request shows, ahead of the code;
+ *   - its feature's spec on `origin/main` says `Design approved`, the form that approved a whole feature
+ *     at once. `Shipped` does not count: a story added to a shipped feature needs a design of its own.
+ *
+ * The hook does not ask GitHub whether the cited review exists, because it runs on every edit and a
+ * network call would slow or stop each one. A session could write that line itself, so
+ * `scripts/check-design-approval.mjs` asks GitHub in CI.
  *
  * IT GUARDS AGAINST A SLIP, NOT AN INTENT. A session set on a change has the shell, so the hook spends
  * no calls proving the tracker's parent link or the presence of `origin/main`.
@@ -49,13 +59,11 @@
  *
  * Needs `git`: six calls inside a checkout, and one more for a path outside `beforeApprovalPaths`.
  * On an agent branch that path adds one call to `bd`, which the Gate 2 rule needs on PATH, and on a
- * story's branch one more to git.
+ * story's branch one or two more to git.
  */
 import { execFileSync, spawnSync } from 'node:child_process'
 import { join, resolve } from 'node:path'
-import { ROOT, editTargets, editedCheckout, gitEnv, readHookInput, readOr } from './_shared.mjs'
-
-const APPROVED = /^\*\*Status:\*\*\s*(?:Design approved|Shipped)\b/m
+import { ROOT, editTargets, editedCheckout, gitEnv, readHookInput, readOr, specHeader } from './_shared.mjs'
 
 const input = await readHookInput()
 if (input === null) process.exit(0)
@@ -219,21 +227,27 @@ for (const { filePath } of editTargets(input)) {
     (dep) => dep?.dependency_type === 'parent-child' && dep.issue_type === 'feature',
   )
   if (issue.issue_type !== 'task' || !feature) continue
-  const specPath = `${policy.specDirectory}/${feature.id}.md`
-  const spec = typeof policy.specDirectory === 'string' ? git(root, 'show', `origin/main:${specPath}`) : null
-  if (spec === null || !APPROVED.test(spec)) {
-    const status = /^\*\*Status:\*\*\s*(.*)$/m.exec(spec ?? '')?.[1]?.trim()
-    refuse([
-      `Story ${issue.id} belongs to feature ${feature.id}, whose spec on origin/main ` +
-        (spec === null ? `does not exist (${specPath})` : `says ${status ? `"${status}"` : 'no status'}`) +
-        '.',
-      '',
-      `No implementation code is written before the operator approves the design at Gate 2 (the`,
-      '`design` skill), and approval is the spec on origin/main saying `Design approved`. If it',
-      'merged after this branch was cut, run `git fetch origin main` and rebase; otherwise stop and',
-      `report. ${open.join(', ')} stay writable.`,
-    ])
+  const specAt = (rev, id) => {
+    const path = `${policy.specDirectory}/${id}.md`
+    const text = typeof policy.specDirectory === 'string' ? git(root, 'show', `${rev}:${path}`) : null
+    const { status, approved, review } = specHeader(text)
+    const says = text === null ? `does not exist (${path})` : `says ${status ? `"${status}"` : 'no status'}`
+    return { approved, review, says }
   }
+  const own = specAt('HEAD', issue.id)
+  if (own.approved && own.review) continue
+  const whole = specAt('origin/main', feature.id)
+  if (whole.approved) continue
+  refuse([
+    `The design of story ${issue.id} is not approved. Its own specification at HEAD ${own.says}` +
+      (own.approved ? ' and cites no review of the pull request on an `**Approval:**` line' : '') +
+      `, and the spec of its feature ${feature.id} on origin/main ${whole.says}.`,
+    '',
+    'No implementation code is written before the operator approves the design at Gate 2 (AGENTS.md §',
+    'Delivery workflow). If the approval is in your working copy, commit it. If it merged after this',
+    'branch was cut, run `git fetch origin main` and rebase. Otherwise stop and report: never write an',
+    `approval the operator did not give. ${open.join(', ')} stay writable.`,
+  ])
 }
 
 process.exit(0)
