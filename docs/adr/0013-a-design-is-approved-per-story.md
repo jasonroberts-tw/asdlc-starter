@@ -89,6 +89,7 @@ The operator has approved the per-story design and the pull requests above. The 
 
 ## Left open
 
+- Whether `specify` should ask for more in a contract. The operator revisits it once step 3 is done.
 - What makes a change low risk, and whether a session may merge one. Today `open-pr` § 6 forbids it (step 4).
 - Feature flags. The diagram puts each story behind one, and the Template never mentions them.
 

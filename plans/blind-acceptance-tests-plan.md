@@ -2,7 +2,7 @@
 
 **Written:** 2026-12-24
 
-**Status:** Proposed. The operator answered three questions and asked for a sandbox for each agent on 2026-12-24. One question is open, in § Question for the operator. Nothing is built.
+**Status:** Proposed. The operator answered three questions, asked for a sandbox for each agent, and commented on the risks on 2026-12-24. One question is open, in § Question for the operator. Nothing is built.
 
 **This is step 3 of the order in `docs/adr/0013-a-design-is-approved-per-story.md`.** One agent writes a story's acceptance tests from its approved specification while another builds the story, and neither can read the other's work. Where this plan and that record disagree, the record wins.
 
@@ -25,6 +25,14 @@ Given on 2026-12-24:
 3. **Which stories get a blind test writer:** every story whose test plan has an automated test.
 4. **What keeps the agents blind:** a mechanism, not a prompt. The operator expects each agent to need a sandbox of its own.
 
+On the risks, the same day:
+
+5. **Weak tests:** the implementer checks the mutation score of its own work.
+6. **A thin contract:** more guidance for `specify` waits until this step is done.
+7. **The two agents disagreeing:** the rounds between them are capped.
+8. **Seeing the agents work:** each container publishes OpenTelemetry (OTel) traces, which the session reads.
+9. **Tests that need the host:** rare, so the plan's answer stands.
+
 ## Why a worktree is not enough
 
 Every worktree of a repository shares one store of commits. In a test, an agent's worktree read the other's files, listed them, and read its commits from its own store (E2). Claude Code stops an agent from writing outside its worktree, but not from reading there. Its own sandbox covers shell commands and not its Read tool, and its documentation says that sandbox is not a security boundary (E3).
@@ -46,18 +54,29 @@ A new script, `scripts/blind-agents.mjs`, is the only way in and out:
 |---|---|
 | `start <story id>` | Makes both sandboxes, proves they are separate, and launches both agents |
 | `wait <story id>` | Waits for them, and prints each one's status |
+| `watch <story id>` | Prints what each agent has done, from its traces |
 | `collect <story id>` | Brings each agent's new commits and its report into the story's worktree, through a Git bundle |
-| `send <story id> <agent> <file>` | Gives one agent a message, and lets it go on |
-| `remove <story id>` | Deletes both sandboxes |
+| `send <story id> <agent> <file>` | Gives one agent a message, and lets it go on. Refuses once the rounds are used up |
+| `remove <story id>` | Deletes both sandboxes. The traces stay |
 
 `start` plants a random word in each volume and searches for it from the other container. It launches nobody if it finds one, or if the search cannot run.
+
+## Seeing what each agent does
+
+Claude Code can export traces: a span for each model request and each tool call. That feature is in beta (E3).
+
+1. `start` runs one more container, a collector. Each agent has a network of its own, and only the collector is on both.
+2. Each agent sends its traces to the collector, which writes one file for each agent on the host. The collector answers no request to read, so an agent cannot learn anything from it.
+3. The session reads the files with `watch`. They show each command and each file name, and no file's contents.
+
+The traces also check the blindness afterwards, because they name every file an agent opened and every command it ran.
 
 ## The flow after this step
 
 1. `specify` gets the design approved, then commits the contract files, as it does today. That commit is the **contract commit**.
 2. The session runs `start`. The brief holds the issue's text, because a sandbox has no Tracker.
 3. The new `test-writer` agent writes the planned tests, lists them in `protectedTestsFile`, and shows that each one fails against the contract alone. A test that passes with no code behind it proves nothing.
-4. The `implementer` builds the story with unit tests.
+4. The `implementer` builds the story with unit tests. Before it reports, it runs the mutation tool on the code it changed, and adds tests until its unit tests alone reach `mutationMinScore`. Its report gives the score, and each surviving change it could not kill, with the reason.
 5. Once both are done, the session runs `collect`, and then the tests, in the story's worktree. The result of this first run goes into the pull request's body.
 6. The session decides what each failure means, as the next section says.
 7. When every test passes, the session rebases, runs the gates, and pushes. Until then the tests are on no branch that GitHub has.
@@ -77,7 +96,14 @@ The session decides, because it wrote neither the test nor the code. It reads th
 
 The third row matters most. Two agents who disagree may both have read the text fairly, so the session must not pick a winner itself.
 
-`rootCauseMaxFixes` bounds the fixes to one failure. At the bound the operator decides, and may let the implementer see the test. That is the way out when the failure cannot be explained in words.
+**The rounds are capped.** One round is a run of the joined tests that fails, and the messages the session then sends. A new key, `blindMaxRounds` in `policy/agent-workflows.json`, allows 3 for each story, counted over both agents. The script counts them, so `send` refuses the next one whatever the session intends.
+
+The operator decides in two cases:
+
+- **The cap is reached.**
+- **The session would reverse itself.** It blamed the code for a failure, and now blames the test, or the other way round. That usually means the text can be read both ways, so it goes to the operator at once.
+
+The operator gets a table: the criterion, what the test expects, what the code does, and what the session decided in each round. They can choose a side, change the specification, or let the implementer see the test. The review after that keeps its own cap, `reviewMaxRounds`.
 
 ## Calls this plan makes
 
@@ -88,7 +114,11 @@ The third row matters most. Two agents who disagree may both have read the text 
 5. **The sandbox runs Claude Code, whichever CLI the session uses.** The image holds no other. An operator with no Claude account keeps today's way.
 6. **Each agent signs in with what the session's environment holds,** either `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN`, which `claude setup-token` makes for a subscription. The agent can read it. It loses when either leaks: the key spends money, and the token lasts a year.
 7. **With no Docker running, a story stops and asks for it.** Going on without the sandbox would drop the blindness silently.
-8. **A story of a feature approved whole keeps today's way.** It has no contract commit to start from, so its implementer writes the tests. The defect, small change and harness tracks do not change either.
+8. **The implementer's score counts its unit tests alone.** It cannot run the acceptance tests, so it cannot count them. That asks for more than Review does, which counts both. It loses on code that only joins other code, where a unit test repeats what an acceptance test proves.
+9. **The specification names the mutation tool.** Its test plan already names the test runner, and nothing asks for the mutation tool today. In the first trial sweep nobody named one, so the feature's review measured no score. Where a stack has no such tool, the specification says so. The contract commit holds the tool's setup.
+10. **Three rounds is a starting figure.** It matches `reviewMaxRounds`, and nothing has measured it. It loses when three separate mistakes in one story each need a round, although the work was converging.
+11. **The traces hold names, not contents.** Prompts, file contents and answers can be exported too, and stay off. It loses when a name does not explain what an agent did, and the operator must open its report.
+12. **A story of a feature approved whole keeps today's way.** It has no contract commit to start from, so its implementer writes the tests. The defect, small change and harness tracks do not change either.
 
 ## Question for the operator
 
@@ -107,7 +137,7 @@ Each one leaves the Template working.
 
 | Pull request | What it holds |
 |---|---|
-| 1. The sandbox | `scripts/blind-agents.mjs` and its selftest, the limit on sandboxes at once in `policy/agent-workflows.json`, a doctor check for Docker and a sign-in, and `INSTALL.md`. No skill uses it yet |
+| 1. The sandbox | `scripts/blind-agents.mjs` and its selftest, the limit on sandboxes at once and `blindMaxRounds` in `policy/agent-workflows.json`, the collector and `watch`, a doctor check for Docker and a sign-in, and `INSTALL.md`. No skill uses it yet |
 | 2. One story | The files below |
 | 3. Sweeps | `fan-out-work` § 5 and § 6 use the script for stories. A story waits when the limit is reached |
 | 4. The dev container | The same script, with a Unix user for each agent in place of a container. Until then, a story worked inside the dev container keeps today's way, and its pull request says so |
@@ -117,9 +147,9 @@ Pull request 2 changes these files under `template/`:
 | File | Change |
 |---|---|
 | `.harness/agents/test-writer.md` | New |
-| `.harness/agents/implementer.md` | For a story in a sandbox, it writes no acceptance test, runs no rebase, and puts follow-ups in its report |
-| `.harness/agents/spec-reviewer.md` | Checks that each test asserts its criterion and no more, and that no commit of the implementer's changes one |
-| `.harness/skills/specify/SKILL.md` | § 4 and § 9 gain calls 1 and 2 |
+| `.harness/agents/implementer.md` | For a story in a sandbox, it writes no acceptance test, runs no rebase, and puts follow-ups in its report. It measures its own mutation score |
+| `.harness/agents/spec-reviewer.md` | Checks that each test asserts its criterion and no more, that no commit of the implementer's changes one, and that the reported mutation score came from a run |
+| `.harness/skills/specify/SKILL.md` | § 4 and § 9 gain calls 1 and 2, and § 6 names the mutation tool. `test-layers.md` says that the implementer runs it |
 | `.harness/skills/work/SKILL.md` | § 4 runs the script for a story. § 5 collects, runs the tests and decides each failure |
 | `.harness/agents/README.md`, `AGENTS.md`, `policy/prompt-budgets.json` | The new agent and its budget |
 
@@ -133,11 +163,12 @@ The root `README.md` changes too, and so do the `work` and `specify` cases of th
 
 ## Risks
 
-1. **Blind tests are not strong tests.** In a scratch run, a comparison was wrong by one, and two reasonable tests written from the criteria both passed (E2). The mutation score still has to catch that, and today only the feature's review measures it.
-2. **A thin contract makes false failures.** Each one costs a round between agents. If the trials show many, the contract needs more, not the agents.
-3. **The session can choose the wrong side.** It may blame the code because that needs no question to the operator. A trial with an unclear criterion tests this.
-4. **The agents leave the app's view.** They are processes in containers, so the operator sees their status and reports, and not each step.
-5. **Product tests that need the host cannot run in a Linux container,** such as tests of a native macOS interface. Such a story keeps today's way, and its specification says so.
+1. **Blind tests are not strong tests.** In a scratch run, a comparison was wrong by one, and two reasonable tests written from the criteria both passed. Changing `<` to `<=` left both passing too, which is what a mutation tool reports (E2). So the implementer's own score covers this, where the stack has a tool. An implementer that misread the criterion can still write a unit test for its misreading, and the acceptance test has to catch that.
+2. **A mutation run can be slow.** It runs the unit tests once for each change it makes. It is limited to the changed files, and nothing has measured it.
+3. **A thin contract makes false failures.** The operator chose to revisit the guidance in `specify` after this step. Until then, each story's pull request says how many failures came from the code, the test and the contract, so that the choice has figures behind it.
+4. **The session can choose the wrong side.** It may blame the code because that needs no question to the operator. The cap and the rule on reversing limit the cost, and a trial with an unclear criterion tests it.
+5. **The traces are a beta feature,** so their shape can change with a Claude Code release. `watch` then shows less, and the work goes on.
+6. **Product tests that need the host cannot run in a Linux container,** such as tests of a native macOS interface. Such a story keeps today's way, and its specification says so. The operator accepted this as rare.
 
 ## Acceptance
 
@@ -148,12 +179,16 @@ Pull request 1, as well:
 - **Neither sandbox can read the other,** by path, listing, commit or fetch. The same probe finds the word when both clones are mounted, so the probe itself works.
 - **With the separation removed from a copy of the script,** `start` refuses to launch.
 - **Two sandboxes hold a real agent each,** and a message sent after the first round reaches the same conversation.
+- **The traces of both agents reach the session,** and neither agent can read them or reach the other's container.
+- **`send` refuses the round after `blindMaxRounds`.**
 
 Pull request 2, as well:
 
 - **One story from its approval to its merge,** with both agents working at the same time.
 - **One story whose criterion can be read two ways.** The session takes it to the operator and does not choose.
 - **One story whose code is made wrong before the tests join.** The implementer fixes it from the criterion and the results alone, and the message it got holds no test code.
+- **One story whose test and code can never agree.** The work stops at the cap, with the table in front of the operator.
+- In each of these, the implementer's report gives a mutation score that its trace shows it measured.
 - The changed `work` and `specify` evaluations pass.
 
 Pull request 3, as well: a sweep of two stories, as in `0013` § E4. Pull request 4: the probes of pull request 1, between two users.
@@ -171,6 +206,7 @@ The trials cost money, so each needs the operator's yes and a cap. The two earli
   - In a scratch Target's clone with no remote, all 27 gates passed in one run. In another, in a container with no Tracker, the Tracker's gate failed and no other did.
   - Two containers side by side each installed their packages in 8 seconds and ran the gates in 70.
   - A folder made again at the same path missed files in two of three tries. A volume, filled and emptied through a Git bundle, returned its commit.
-  - A test written against the contract alone failed, as it should. Code that used `<` where the criterion needs `<=` passed both planned tests.
-- **E3.** Claude Code's documentation and the `sandbox-runtime` README, read on 2026-12-24. Subagents share their session's sandbox. The documentation says to use a container or a virtual machine for a boundary. A headless run can be resumed with a new message by its session id.
-- **Not verified.** Whether a headless agent resumes from a volume in a new container. How many sandboxes a machine can hold at once. What the second agent costs. Whether a subscription's token works in the container.
+  - A test written against the contract alone failed, as it should. Code that used `<` where the criterion needs `<=` passed both planned tests, and so did the same code with `<=`. `>` and `>=` failed both.
+  - Two containers ran Claude Code 2.1.353 with a false key, each on a network of its own, and sent traces, events and metrics to one collector. Each agent's went to its own file. The collector answered a read with 404, and neither container could find the other by name.
+- **E3.** Claude Code's documentation and the `sandbox-runtime` README, read on 2026-12-24. Subagents share their session's sandbox. The documentation says to use a container or a virtual machine for a boundary. A headless run can be resumed with a new message by its session id. Tracing is in beta and off by default. Its spans leave out prompts, tool inputs and tool contents unless a variable adds each, and a project's own settings cannot redirect them.
+- **Not verified.** Whether a headless agent resumes from a volume in a new container. How many sandboxes a machine can hold at once. What the second agent costs. What a mutation run costs in time. Whether the last spans arrive when a run ends or is stopped. Whether a subscription's token works in the container.
