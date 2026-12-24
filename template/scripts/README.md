@@ -7,6 +7,8 @@ on it: where a row here and a header disagree, the header wins and the row is co
 
 | File | What it is, or for a gate, what it refuses |
 |---|---|
+| `blind-agents.mjs` | Runs a story's `implementer` and `test-writer` each in a container of its own, so that neither can read the other's work: starts both after proving they are separate, waits, prints their traces, brings their commits onto the story's branch, and counts the rounds between them. |
+| `blind-agents.selftest.mjs` | Holds `blind-agents.mjs` over a stub docker and a stub claude, with the separation broken in each way the script looks for. |
 | `bootstrap.mjs` | Sets a machine up to work here, every step a program can run, in order, ending with the doctor (`mise run bootstrap`). It runs the product's own install, the task `product:install`, when the project defines one and its probe does not pass. |
 | `check-beads.mjs` | The tracker gate: an open issue filed `discovered-from` another with no asset label, an issue type the rubric does not name, and an identifier that does not resolve here. |
 | `check-deps.mjs` | The dependency gate: a package version with a known vulnerability on osv.dev in any tracked lockfile or manifest osv-scanner reads. |

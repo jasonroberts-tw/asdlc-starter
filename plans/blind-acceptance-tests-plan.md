@@ -2,7 +2,7 @@
 
 **Written:** 2026-12-24
 
-**Status:** Proposed. The operator answered three questions, asked for a sandbox for each agent, and commented on the risks on 2026-12-24. One question is open, in § Question for the operator. Nothing is built.
+**Status:** Approved by the operator on 2026-12-24, with a container for each agent. Pull request 1 is built, and departs from the plan below in the ways § What pull request 1 changed says.
 
 **This is step 3 of the order in `docs/adr/0013-a-design-is-approved-per-story.md`.** One agent writes a story's acceptance tests from its approved specification while another builds the story, and neither can read the other's work. Where this plan and that record disagree, the record wins.
 
@@ -43,10 +43,10 @@ So three things have to be separate for each agent: its process, its clone, and 
 
 Each agent is a process of its own, in a container of its own:
 
-- **Its clone is in a Docker volume that no other container mounts.** The clone holds the story's branch at the contract commit, and `origin/main` to compare with. It has no remote.
+- **Its clone is inside the container, and nothing is mounted.** The clone holds the story's branch at the contract commit, and `origin/main` to compare with. It has no remote.
 - **It gets nothing else from the host.** No other clone, session history, GitHub App key or Tracker is mounted. The network stays open, because the agent has to reach its model.
 - **The image is the Target's own,** from `.devcontainer/Dockerfile`. It already holds the toolchain and Claude Code.
-- **It keeps its volume and its history until the story merges,** so that a later round goes on in the same conversation.
+- **The container keeps its clone and its history until the story merges,** so that a later round goes on in the same conversation.
 
 A new script, `scripts/blind-agents.mjs`, is the only way in and out:
 
@@ -57,9 +57,9 @@ A new script, `scripts/blind-agents.mjs`, is the only way in and out:
 | `watch <story id>` | Prints what each agent has done, from its traces |
 | `collect <story id>` | Brings each agent's new commits and its report into the story's worktree, through a Git bundle |
 | `send <story id> <agent> <file>` | Gives one agent a message, and lets it go on. Refuses once the rounds are used up |
-| `remove <story id>` | Deletes both sandboxes. The traces stay |
+| `remove <story id>` | Deletes both sandboxes. The traces and the record stay |
 
-`start` plants a random word in each volume and searches for it from the other container. It launches nobody if it finds one, or if the search cannot run.
+`start` plants a random word in each container and searches for it from the other. It launches nobody if it finds one, or if the search cannot run.
 
 ## Seeing what each agent does
 
@@ -110,7 +110,7 @@ The operator gets a table: the criterion, what the test expects, what the code d
 1. **The contract must also say how a test takes hold of the code.** Step 2 already commits the signatures before either agent starts. The specification must also say how a test starts the entry point, how it replaces each stubbed dependency, and how it finds the result, such as the role and name of a button. Without that, each agent guesses. It loses on a small story, where the section grows for little.
 2. **The contract commit must let a test run and fail.** In a new codebase that means the manifest and the test runner go into it, because both agents need them. It loses because the session then writes more of the first story itself.
 3. **The agents run their tests, and the session runs all the gates.** The Tracker's gate fails in a clone with no Tracker (E2). It loses when an agent breaks another gate, because that shows only after `collect`.
-4. **The clone is in a volume, not in a folder of the host.** On macOS, a folder deleted and made again at the same path showed a container only some of its files (E2). A volume also leaves no copy on the host for another session to read. It loses for a person who wants to look inside, who needs a container to do it.
+4. **The clone is in the container, not in a folder of the host.** On macOS, a folder deleted and made again at the same path showed a container only some of its files (E2). It also leaves no copy on the host for another session to read. It loses for a person who wants to look inside, who needs `docker exec` to do it.
 5. **The sandbox runs Claude Code, whichever CLI the session uses.** The image holds no other. An operator with no Claude account keeps today's way.
 6. **Each agent signs in with what the session's environment holds,** either `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN`, which `claude setup-token` makes for a subscription. The agent can read it. It loses when either leaks: the key spends money, and the token lasts a year.
 7. **With no Docker running, a story stops and asks for it.** Going on without the sandbox would drop the blindness silently.
@@ -120,16 +120,16 @@ The operator gets a table: the criterion, what the test expects, what the code d
 11. **The traces hold names, not contents.** Prompts, file contents and answers can be exported too, and stay off. It loses when a name does not explain what an agent did, and the operator must open its report.
 12. **A story of a feature approved whole keeps today's way.** It has no contract commit to start from, so its implementer writes the tests. The defect, small change and harness tracks do not change either.
 
-## Question for the operator
+## The boundary the operator chose
 
-**Which boundary should the sandbox use?**
+The operator chose A on 2026-12-24.
 
 | Option | Where it does worse |
 |---|---|
 | **A. A container for each agent** (recommended) | Docker must run on every machine that works a story. The machine these tests ran on gives Docker 2 processors and 6 GB of memory, so a sweep of four stories, with eight containers, would overload it. A session inside the dev container cannot start one, and needs the second form in pull request 4 |
 | **B. A sandbox around each process,** from macOS or Linux itself, such as Anthropic's `sandbox-runtime` | It blocks what its rules list, so a path nobody thought of stays readable, such as another agent's session history. That tool is a beta preview, and what it uses on Linux was refused inside the dev container |
 
-I recommend A because a container can read only what is mounted. Nobody has to list what is forbidden.
+A container can read only what is put in it. Nobody has to list what is forbidden.
 
 ## Four pull requests
 
@@ -137,10 +137,25 @@ Each one leaves the Template working.
 
 | Pull request | What it holds |
 |---|---|
-| 1. The sandbox | `scripts/blind-agents.mjs` and its selftest, the limit on sandboxes at once and `blindMaxRounds` in `policy/agent-workflows.json`, the collector and `watch`, a doctor check for Docker and a sign-in, and `INSTALL.md`. No skill uses it yet |
-| 2. One story | The files below |
+| 1. The sandbox | `scripts/blind-agents.mjs` and its selftest, the limit on sandboxes at once and `blindMaxRounds` in `policy/agent-workflows.json`, the collector and `watch`. No skill uses it yet |
+| 2. One story | The files below, a doctor check for Docker and a sign-in, and `INSTALL.md` |
 | 3. Sweeps | `fan-out-work` § 5 and § 6 use the script for stories. A story waits when the limit is reached |
 | 4. The dev container | The same script, with a Unix user for each agent in place of a container. Until then, a story worked inside the dev container keeps today's way, and its pull request says so |
+
+### What pull request 1 changed
+
+- **An agent's clone is in its container, and nothing is mounted at all.** The plan put it in a volume. A container keeps its files until it is deleted, so the volume added a thing to clean up and nothing else. `start` refuses a container that has any mount.
+- **Traces leave the collector when the session asks for them,** by `watch`, `collect` or `remove`, and not through a folder of the host.
+- **`send` compares a message with every line the other agent added,** and refuses one that quotes it. The plan left that to the session.
+- **The operator's decision goes in with `send --operator`.** It is not counted as a round, and the script keeps it word for word.
+- **A run that failed, or that Docker stopped, is not counted as a round.** It is no disagreement. A run ended at the time limit is counted.
+- **`blindAgentMaxMinutes` is new.** It ends a run after 60 minutes, because nobody watches an agent as it works.
+- **A story started again goes on from where it was.** Its branch by then holds both agents' work. So `start` gives each agent the contract commit, its own earlier commits and the brief it had, never the branch's head, and the counts carry over. Anything new goes in with `send`, which compares it and counts it. If the specification has changed since, `start` refuses.
+- **A conflict between the two agents' commits is for the session.** Neither agent can see the other's side. The session picks the commits by hand, and `collect --taken <agent>` says that it has.
+- **The credential can come from a command,** `BLIND_AGENT_CREDENTIAL_COMMAND`, so that it can stay in a keychain or an encrypted file.
+- **The doctor's check and the text in `INSTALL.md` move to pull request 2.** Until a skill uses the sandbox, the doctor would warn every project about something it does not need.
+
+### Pull request 2
 
 Pull request 2 changes these files under `template/`:
 
@@ -160,6 +175,7 @@ The root `README.md` changes too, and so do the `work` and `specify` cases of th
 1. **The session's own words.** It has read the test when it explains a failure. The first run comes before any message, so that result is always blind.
 2. **A pushed branch of a public repository.** The network is open, so an agent could fetch it. The tests are pushed only after they pass, when both agents have finished their blind work.
 3. **In the dev container, files with ordinary rights.** One agent's user read a file the session had written (E2). The story's worktree must be closed to both users there.
+4. **A server on the host.** A container reaches one that listens only on the host's loopback address, through `host.docker.internal` (tried on 2026-12-24). A development server run from the story's worktree would show both agents' work, so the session runs none while an agent works. Pull request 2 puts that in the `work` skill.
 
 ## Risks
 
