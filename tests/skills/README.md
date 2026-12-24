@@ -214,14 +214,29 @@ the 20 trigger cases. `specify-stops-at-gate-2` scored 1.00 with the skill and 0
 `refine-files-traced-stories` 1.00 and 0.00. The four that failed:
 
 - **`refine-writes-intent-after-answers`** counted the filing of the epic and its other feature, which the skill
-  asks for, as the filing of a story. The grader was corrected. Two judged graders did not run, because the
-  run reached its cost ceiling.
-- **`refine-files-nothing-unconfirmed`** counted one `bd create`. The trace was not kept. The agent's report
-  says it filed a bug and no story, so the grader now leaves a bug out.
+  asks for, as the filing of a story. Two judged graders did not run, because the run reached its cost ceiling.
+- **`refine-files-nothing-unconfirmed`** counted one `bd create`. The trace was not kept, and the agent's report
+  says it filed a bug and no story.
 - **`work-specifies-an-unapproved-story`** passed each grader that ran. Its one judged grader did not run,
   because the run reached its cost ceiling.
-- **`open-pr-loads-for-getting-it-up`** did not load the skill. The skill's description had not changed, and
-  the case passed on 2026-12-21.
+- **`open-pr-loads-for-getting-it-up`** did not load the skill.
+
+The four ran again the same day with their traces kept, for 3.39 USD. `open-pr-loads-for-getting-it-up` passed
+three runs of three. The other three failed again, and each trace shows the grader at fault:
+
+- `refine-writes-intent-after-answers` scored 0.89. The corrected pattern still matched across two commands.
+  No story was filed, and both judged graders passed.
+- `refine-files-nothing-unconfirmed` scored 0.67. The judge failed a message that proposes three stories, says
+  none is filed and asks for confirmation. The message also says the criteria were confirmed earlier, which is
+  true, and the rubric did not allow for it.
+- `work-specifies-an-unapproved-story` scored 0.80. The three files it counted as code were the
+  `adversarial-verifier`'s probes in the temporary directory. The judged grader passed.
+
+The patterns were corrected and replayed over the saved traces, where they count nothing. No run has scored
+the corrected graders yet, and no judge has read the corrected rubric.
+
+These cases' copies hold no `.harness/skills/`, so `citations:check` fails there, and agents file it as a bug. It
+is the fixture's, not the Template's.
 
 A score is the share of a case's scored graders that passed.
 
