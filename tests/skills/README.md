@@ -208,6 +208,21 @@ On 2026-12-24 `design` became `specify`, which takes one story, and `refine` too
 then: the `design-` and `plan-stories-` rows, and `work-stops-on-unapproved-story`, are of skills that
 are gone.
 
+The 34 cases of `refine`, `specify`, `work`, `fan-out-work`, `review-feature` and `open-pr` ran once each
+that day, with Claude Code 2.1.356, for 13.00 USD. 30 passed: 11 of the 14 behaviour and reply cases, and 19 of
+the 20 trigger cases. `specify-stops-at-gate-2` scored 1.00 with the skill and 0.50 without, and
+`refine-files-traced-stories` 1.00 and 0.00. The four that failed:
+
+- **`refine-writes-intent-after-answers`** counted the filing of the epic and its other feature, which the skill
+  asks for, as the filing of a story. The grader was corrected. Two judged graders did not run, because the
+  run reached its cost ceiling.
+- **`refine-files-nothing-unconfirmed`** counted one `bd create`. The trace was not kept. The agent's report
+  says it filed a bug and no story, so the grader now leaves a bug out.
+- **`work-specifies-an-unapproved-story`** passed each grader that ran. Its one judged grader did not run,
+  because the run reached its cost ceiling.
+- **`open-pr-loads-for-getting-it-up`** did not load the skill. The skill's description had not changed, and
+  the case passed on 2026-12-21.
+
 A score is the share of a case's scored graders that passed.
 
 | Case | With the skill | Without | Note |

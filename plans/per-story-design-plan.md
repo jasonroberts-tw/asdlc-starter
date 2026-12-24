@@ -116,7 +116,7 @@ Given on 2026-12-24:
 
 1. **`refine` grows.** It takes the slicing and the targets on top of a 727-word budget that must rise. A session may skip a step, so the slicing case has to hold after the move.
 2. **Nothing tests a story end to end.** The Canary and the Work run use a harness task. Pull request 2 needs a trial of its own.
-3. **GitHub may treat a draft differently from what this needs.** Its documentation does not say whether a person can approve a draft, or what state a dismissed approval shows. The check accepts a dismissed approval, and the first trial must confirm both.
+3. **GitHub may treat a draft differently from what this needs.** Its documentation does not say whether a person can approve a draft, or what state a dismissed approval shows. The check accepts a dismissed approval. A trial on 2026-12-24 confirmed both: ADR 0013 § E3 has the result.
 4. **The approval waits outside the session.** If you answer the next day, a new session must find the story's worktree. `work` § 3 has to look for it before it makes another.
 
 ## Acceptance
