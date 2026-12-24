@@ -104,6 +104,14 @@ pre-push:
         - 'policy/delivery.json'
         - 'tasks.toml'
       run: mise run guard-delivery:selftest
+    - name: design-approval-selftest
+      glob:
+        - 'scripts/check-design-approval.mjs'
+        - 'scripts/hooks/_shared.mjs'
+        - 'tools/lib/policy.ts'
+        - 'tools/lib/git-env.ts'
+        - 'tasks.toml'
+      run: mise run design-approval:selftest
     - name: protected-tests
       run: mise run protected-tests:check
     - name: protected-tests-selftest

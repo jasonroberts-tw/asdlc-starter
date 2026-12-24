@@ -10,8 +10,10 @@ concurrency:
   group: verify-${{ github.ref }}
   cancel-in-progress: true
 
+# `pull-requests: read` is for the design-approval step, which reads the reviews of a pull request.
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
   gates:
@@ -48,6 +50,12 @@ jobs:
         run: mise run worktree:selftest
       - name: the delivery guard, negative-tested over a scratch repository and a stub tracker
         run: mise run guard-delivery:selftest
+      - name: every story's design was approved by a review on its pull request, before any code
+        run: mise run design-approval:check
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: the design-approval gate, negative-tested over a scratch checkout and a stub gh
+        run: mise run design-approval:selftest
       - name: no protected test changed on this branch, and every listed test exists
         run: mise run protected-tests:check
       - name: the protected-tests gate, negative-tested over a scratch checkout

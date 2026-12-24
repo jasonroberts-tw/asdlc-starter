@@ -3,7 +3,7 @@
  * repository with a stub `bd`, one broken thing per case, beside controls that must pass.
  *
  * THE FAILURE THIS PREVENTS. No incident yet. Were it missing, the guard could stop refusing a change
- * to a protected test, or let a story write code before its feature's design was approved, and every
+ * to a protected test, or let a story write code before its design was approved, and every
  * commit and push would still pass, because the hook fails open and nothing else runs it.
  *
  * The hook judges only files in its own repository, so the hook, `_shared.mjs` and the live
@@ -225,7 +225,7 @@ try {
   const feature = { id: 'demo-x1.1', issue_type: 'feature', spec_id: 'docs/specs/demo-x1.1.md', dependency_type: 'parent-child' }
   const story = [{ id: 'demo-x1.1.1', issue_type: 'task', dependencies: [feature] }]
   const code = join(wt, 'src', 'x.mjs')
-  const GATE = 'whose spec on origin/main says "Intent confirmed'
+  const GATE = 'the spec of its feature demo-x1.1 on origin/main says "Intent confirmed'
 
   git(primary, 'update-ref', 'refs/remotes/origin/main', intent)
   const early = run(edit(code), { bd: story })
@@ -243,6 +243,43 @@ try {
   git(primary, 'update-ref', 'refs/remotes/origin/main', intent)
   const unspecced = run(edit(code), { bd: [{ ...story[0], dependencies: [{ ...feature, id: 'demo-x1.2' }] }] })
   check('a story whose spec is not on origin/main is refused', refusedFor(unspecced, 'does not exist (docs/specs/demo-x1.2.md)'), why(unspecced))
+
+  // A STORY'S OWN SPECIFICATION, read at the branch's HEAD. origin/main says Intent confirmed
+  // throughout, so a pass here comes from the story's specification and nothing else.
+  const REVIEW = 'https://github.com/example-owner/example-repo/pull/7#pullrequestreview-11'
+  const specification = (status, approval = null) =>
+    `# Story\n\n**Status:** ${status}\n${approval === null ? '' : `**Approval:** ${approval}\n`}**Feature:** demo-x1.1\n`
+  const storyWt = join(primary, '.claude', 'worktrees', 'own')
+  git(primary, 'worktree', 'add', '-q', '-b', 'agent/demo-x1.1.1-own', storyWt, intent)
+  const ownCode = join(storyWt, 'src', 'x.mjs')
+  const ownSpec = join(storyWt, 'docs', 'specs', 'demo-x1.1.1.md')
+  write(ownSpec, specification('Draft'))
+  commit(storyWt, 'draft the specification')
+  const draft = run(edit(ownCode), { bd: story })
+  check("a story whose own specification is a draft is refused", refusedFor(draft, 'at HEAD says "Draft"'), why(draft))
+  write(ownSpec, specification('Design approved 2026-12-24', REVIEW))
+  const uncommitted = run(edit(ownCode), { bd: story })
+  check('an approval that is not committed opens nothing', refusedFor(uncommitted, 'at HEAD says "Draft"'), why(uncommitted))
+  commit(storyWt, 'record the approval')
+  const ownApproved = run(edit(ownCode), { bd: story })
+  check("control: once the approval is committed, the story writes code", ownApproved.code === 0, why(ownApproved))
+  const sibling = run(edit(ownCode), { bd: [{ ...story[0], id: 'demo-x1.1.1-own' }] })
+  check("another story's approved specification opens nothing", refusedFor(sibling, 'does not exist (docs/specs/demo-x1.1.1-own.md)'), why(sibling))
+  write(ownSpec, specification('Design approved 2026-12-24'))
+  commit(storyWt, 'cite no review')
+  const uncited = run(edit(ownCode), { bd: story })
+  check('an approval that cites no review is refused', refusedFor(uncited, 'cites no review of the pull request'), why(uncited))
+  write(ownSpec, specification('Design approved 2026-12-24', 'the operator said yes'))
+  commit(storyWt, 'cite something else')
+  const miscited = run(edit(ownCode), { bd: story })
+  check('an approval that cites something other than a review is refused', refusedFor(miscited, 'cites no review of the pull request'), why(miscited))
+  write(join(primary, 'docs', 'specs', 'demo-x1.1.md'), '# Feature\n\n**Status:** Shipped 2026-12-01\n')
+  const shipped = commit(primary, 'ship')
+  git(primary, 'update-ref', 'refs/remotes/origin/main', shipped)
+  const afterShip = run(edit(code), { bd: story })
+  check('a story added to a shipped feature needs a design of its own', refusedFor(afterShip, 'on origin/main says "Shipped 2026-12-01"'), why(afterShip))
+  git(primary, 'reset', '-q', '--hard', intent)
+  git(primary, 'update-ref', 'refs/remotes/origin/main', intent)
   const borrowed = run(edit(code), { bd: [{ ...story[0], dependencies: [{ ...feature, spec_id: 'docs/specs/other.md' }] }] })
   check("the tracker's spec_id cannot point a story at another spec", refusedFor(borrowed, GATE), why(borrowed))
   write(join(wt, 'policy', 'delivery.json'), JSON.stringify({ ...POLICY, beforeApprovalPaths: ['src/'] }))
@@ -254,7 +291,7 @@ try {
   const onFeature = run(edit(join(design, 'src', 'x.mjs')), { bd: [feature] })
   check("a feature's own branch writing code is refused", refusedFor(onFeature, 'carries feature demo-x1.1'), why(onFeature))
   const prefixOnly = run(edit(code), { bd: [{ id: 'demo', issue_type: 'feature' }, ...story] })
-  check('the longest id bd finds is the issue', refusedFor(prefixOnly, 'Story demo-x1.1.1'), why(prefixOnly))
+  check('the longest id bd finds is the issue', refusedFor(prefixOnly, 'design of story demo-x1.1.1'), why(prefixOnly))
   const bug = run(edit(code), { bd: [{ id: 'demo-x1.1.1', issue_type: 'bug', dependencies: [feature] }] })
   check('a defect branch is not gated', bug.code === 0, why(bug))
   // git alone on PATH, so a pass means the hook found no bd rather than no git.
