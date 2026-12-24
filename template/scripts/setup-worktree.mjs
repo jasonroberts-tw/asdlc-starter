@@ -322,9 +322,11 @@ if (!flags.install) {
   for (const dir of uninstalled) {
     const npm = spawnSync('npm', ['ci'], { cwd: join(worktree, dir), env: process.env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, shell: process.platform === 'win32' })
     if (!logged(`npm ci${inDirs([dir])}`, npm)) fail(`\`npm ci\`${inDirs([dir])} failed (the reason is above). The rest of the setup is done: run \`npm ci\`${dir === '.' ? '' : ' there'} again once it can reach the registry.`)
-    // Recorded as Bootstrap records it, so the doctor reads this install as current.
+    // Recorded as Bootstrap records it, so the doctor reads this install as current. `npm ci` makes
+    // no node_modules for a lockfile with no dependencies, so the record makes it.
     const lock = createHash('sha256').update(readFileSync(join(worktree, dir, 'package-lock.json'))).digest('hex')
-    if (existsSync(join(worktree, dir, 'node_modules'))) writeFileSync(join(worktree, dir, LOCK_MARKER), lock)
+    mkdirSync(join(worktree, dir, 'node_modules'), { recursive: true })
+    writeFileSync(join(worktree, dir, LOCK_MARKER), lock)
   }
   console.log(`packages: installed with \`npm ci\`${inDirs(uninstalled)} (its output is in .worktree/setup.log)`)
 } else {
