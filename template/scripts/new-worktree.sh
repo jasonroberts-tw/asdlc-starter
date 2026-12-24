@@ -1,5 +1,5 @@
 #!/bin/sh
-# scripts/new-worktree.sh <task-ref> <slug>
+# scripts/new-worktree.sh [--resume] <task-ref> <slug>
 #
 # Makes one worktree for an agent task, for a CLI that has no worktree tool of its own: Codex,
 # Copilot and OpenCode. It cuts `agent/<task-ref>-<slug>` from origin/main, adds the worktree locked,
@@ -7,6 +7,11 @@
 # the installed skills and renders the briefing. Claude Code makes its own worktrees, and a session
 # there runs the same setup script as its first command, so everything a session relies on in a
 # worktree is set by one file (that file's header says what the hook this replaced cost).
+#
+# `--resume` puts the worktree on the `agent/<task-ref>-<slug>` branch that holds work already, this
+# checkout's or, where there is none here, origin's: a story's design is approved on its branch, and a
+# later session may have no worktree on it. Without it, a branch that holds work, here or on origin,
+# is refused, because a second branch of that name would replace the first at a forced push.
 #
 # It does not install dependencies. node_modules is gitignored and platform-native, and this script
 # can run on a host for a session that runs in a container, so the session installs: its first
@@ -28,7 +33,9 @@ set -eu
 
 # Two calling conventions. `<task-ref> <slug>` is the one the prompts give. The single-argument form
 # takes an already-composed name. Both land on the same NAME, so there is one code path below.
-TASK_REF="${1:?usage: new-worktree.sh <task-ref> <slug> | new-worktree.sh <name>}"
+RESUME=""
+if [ "${1:-}" = --resume ]; then RESUME=--resume; shift; fi
+TASK_REF="${1:?usage: new-worktree.sh [--resume] <task-ref> <slug> | new-worktree.sh [--resume] <name>}"
 SLUG="${2:-}"
 if [ -n "$SLUG" ]; then NAME="${TASK_REF}-${SLUG}"; else NAME="$TASK_REF"; fi
 
@@ -87,7 +94,9 @@ export TRUNK_BRANCH
 # `origin/main` that is minutes stale is strictly better than that, so the failure warns and
 # continues. It is not silent: the base commit's date is printed below, which is what tells the
 # operator the ref is old.
-if ! git -C "$REPO_ROOT" fetch origin "$TRUNK" --quiet 2>/dev/null; then
+# The pattern asks for origin's copy of the branch without failing where there is none, and the prune
+# drops the copy of one that has merged and gone.
+if ! git -C "$REPO_ROOT" fetch --prune --quiet origin "$TRUNK" "+refs/heads/$BRANCH*:refs/remotes/origin/$BRANCH*" 2>/dev/null; then
   echo "warning: could not fetch origin/$TRUNK (offline or sandboxed); using the local ref" >&2
 fi
 BASE_SHA="$(git -C "$REPO_ROOT" rev-parse --short "origin/$TRUNK")"
@@ -108,8 +117,22 @@ BASE_DATE="$(git -C "$REPO_ROOT" log -1 --format=%ci "origin/$TRUNK")"
 # push; `git pull --rebase origin main` names the base. The second step is what lets the trap tell
 # its own branch from another's: `git worktree add -b` makes the branch and then fails on an
 # occupied path, so its exit status cannot say whether the branch it failed with was its own.
-git -C "$REPO_ROOT" branch --no-track "$BRANCH" "origin/$TRUNK"
-BRANCH_MADE=1
+has_ref() { git -C "$REPO_ROOT" rev-parse --verify --quiet "$1" >/dev/null; }
+START="origin/$TRUNK"
+if [ -n "$RESUME" ]; then
+  START="refs/remotes/origin/$BRANCH"
+  if ! has_ref "refs/heads/$BRANCH" && ! has_ref "$START"; then
+    echo "there is no $BRANCH to resume, here or on origin. Without --resume this starts a new branch of that name." >&2
+    exit 1
+  fi
+elif has_ref "refs/remotes/origin/$BRANCH" && ! git -C "$REPO_ROOT" merge-base --is-ancestor "refs/remotes/origin/$BRANCH" "origin/$TRUNK"; then
+  echo "origin holds $BRANCH, with commits origin/$TRUNK lacks. Pick another slug, or ask the operator about that branch. --resume takes it over, once no other session works on it." >&2
+  exit 1
+fi
+if [ -z "$RESUME" ] || ! has_ref "refs/heads/$BRANCH"; then
+  git -C "$REPO_ROOT" branch --no-track "$BRANCH" "$START"
+  BRANCH_MADE=1
+fi
 
 # Added locked. A lock makes git refuse `git worktree remove` and `git worktree move` on this
 # worktree, and makes `git worktree prune` keep its record even when git cannot see its directory.
@@ -132,7 +155,7 @@ echo "base:     $BASE_SHA, $BASE_DATE"
 # checkout's older template (scripts/render-worktree-context.mjs's header, item 4, has the
 # incidents). The worktree's copy is the base's. `--no-install` because this script may run on
 # another platform than the session (the header says why); the setup prints the summary.
-(cd "$WORKTREE_PATH" && node scripts/setup-worktree.mjs --no-install --task "$TASK_REF" "$NAME")
+(cd "$WORKTREE_PATH" && node scripts/setup-worktree.mjs $RESUME --no-install --task "$TASK_REF" "$NAME")
 
 echo
 echo "start the agent with:  cd '$WORKTREE_PATH' && $HARNESS_CLI"

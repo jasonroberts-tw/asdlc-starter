@@ -175,8 +175,8 @@ Measured on macOS with Claude Code 2.1.354. Decision record 0012 has the probes.
 - The `add-skill` skill's wait for the operator on a finding, which needs GitHub and skills.sh.
 - The guards, which the Template test checks.
 - Codex, Copilot and OpenCode.
-- What the `fan-out-work` skill does after its first step. A sweep needs green gates and a worktree for
-  each lane, and a run has neither.
+- What the `fan-out-work` skill does after its first step, its sweep of stories included. A sweep needs green
+  gates and a worktree for each lane, and a run has neither.
 - The four agents. They ship in the plugin because the skills dispatch them, and have no case of
   their own.
 - CI. The suite runs by hand.

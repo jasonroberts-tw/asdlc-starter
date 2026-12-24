@@ -50,6 +50,7 @@ test('Claude remains the default and renders the existing hooks and licensed ski
   assert.ok(files.get('.claude/skills/work/SKILL.md').includes('call `EnterWorktree` with the name `<issue id>-<slug>`'))
   assert.ok(files.get('.claude/skills/work/SKILL.md').includes('`node scripts/setup-worktree.mjs`'))
   assert.ok(files.get('.claude/skills/fan-out-work/SKILL.md').includes('Launch each lane as the `implementer` agent, with the Agent tool\'s `isolation: "worktree"`'))
+  assert.ok(files.get('.claude/skills/fan-out-work/SKILL.md').includes('`node scripts/setup-worktree.mjs --resume <issue id>-<slug>` as its setup command'))
   assert.ok(files.get('.claude/agents/implementer.md').includes('name: implementer'))
   assert.ok(!files.get('.claude/skills/work/SKILL.md').includes('{{'))
   // Inside a worktree it made, Claude Code refuses a git command aimed at the primary checkout, and
@@ -91,6 +92,8 @@ test('Codex renders discoverable skills, native TOML agents, and supported comma
   // The lane launch its dispatcher is given names the worktree script, and no Claude tool.
   assert.ok(files.get('.agents/skills/fan-out-work/SKILL.md').includes('HARNESS_CLI=codex bash'))
   assert.ok(!files.get('.agents/skills/fan-out-work/SKILL.md').includes('isolation:'))
+  assert.ok(files.get('.agents/skills/fan-out-work/SKILL.md').includes("the story's own worktree named in its brief"))
+  assert.ok(files.get('.agents/skills/work/SKILL.md').includes('scripts/new-worktree.sh" --resume <task-ref> <slug>'))
   assert.ok(!files.get('.agents/skills/open-pr/SKILL.md').includes('ExitWorktree'))
   assert.ok([...files.keys()].every((file) => !file.startsWith('.claude/') && file !== 'CLAUDE.md'))
 })
@@ -467,10 +470,11 @@ for (const [cli, { skills, hookCommands, plugins = {} }] of Object.entries(provi
   for (const [plugin, shell] of Object.entries(plugins)) {
     await (await opencodeGuard(dir, plugin, join(dir, 'subdirectory')))(shell, { command: 'pwd' })
   }
-  const provision = read(dir, skills + '/work/SKILL.md')
-    .match(new RegExp('`(HARNESS_CLI=' + cli + ' [^`]+)`'))[1]
-    .replace('<task-ref> <slug>', cli + ' lane')
-  const result = spawnSync('bash', ['-c', provision], { cwd: join(dir, 'subdirectory'), env, encoding: 'utf8' })
+  const commands = [...read(dir, skills + '/work/SKILL.md').matchAll(new RegExp('`(HARNESS_CLI=' + cli + ' [^`]+)`', 'g'))].map((match) => match[1])
+  const run = (command, slug) => spawnSync('bash', ['-c', command.replace('<task-ref> <slug>', cli + ' ' + slug)], { cwd: join(dir, 'subdirectory'), env, encoding: 'utf8' })
+  const resume = run(commands.find((command) => command.includes(' --resume ')), 'none')
+  assert.match(resume.stderr, new RegExp('there is no agent/' + cli + '-none to resume'))
+  const result = run(commands.find((command) => !command.includes(' --resume ')), 'lane')
   assert.equal(result.status, 0, result.stderr)
   assert.match(result.stdout, new RegExp('&& ' + cli + '$', 'm'))
   assert.match(result.stdout, /^branch: {3}agent\//m)

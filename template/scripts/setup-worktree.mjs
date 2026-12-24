@@ -28,6 +28,15 @@
  *      one cut from a commit `origin/main` does not hold is refused. An `agent/<name>` branch left
  *      by an earlier worktree is replaced when it holds no commit `origin/main` lacks, which is
  *      what Claude Code leaves when it removes an unchanged worktree after this rename.
+ *      WITH `--resume`, the worktree takes over the `agent/<name>` branch that already holds work,
+ *      this checkout's or, where there is none here, origin's. A story's design is written and
+ *      approved on its branch before the implementer starts, and a lane's worktree is a new one, cut
+ *      from the trunk, which holds neither the specification nor the approval. It is an option,
+ *      because the plain run must go on refusing such a branch: two sessions that pick one slug
+ *      would share it unawares. Git holds a branch in one worktree at a time, so the one that had it
+ *      is removed first. Where the branch and origin's copy have parted it refuses, because the next
+ *      forced push of either would drop the other's commits, an approved design among them. The
+ *      plain run refuses a branch only origin holds, for the same reason.
  *   2. THE COMMIT IDENTITY. The GitHub App's bot account, in this worktree's own config and no
  *      other's. On a host, git's identity is the operator's own, so an agent's commit and a commit
  *      the operator made by hand carry one author: in a Target, a pull request opened on 2026-11-07
@@ -62,7 +71,7 @@
  * refuses every other command in a linked worktree until the branch is `agent/<name>`, which is
  * this script's first step.
  *
- *   node scripts/setup-worktree.mjs [<issue id>-<slug>] [--no-install] [--task <ref>]
+ *   node scripts/setup-worktree.mjs [<issue id>-<slug>] [--resume] [--no-install] [--task <ref>]
  *
  * `--task` is the reference the briefing shows, the name when it is not given. `TRUNK_BRANCH` names
  * another trunk than `main`, as `scripts/new-worktree.sh` reads it. `LIFETIME_HOURS` gives the session
@@ -124,15 +133,17 @@ function gitPastConfigLock(cwd, ...args) {
 const validName = (name) => /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(name) && !name.includes('..')
 
 const argv = process.argv.slice(2)
-const flags = { install: true, task: null }
+const flags = { install: true, resume: false, task: null }
 const positional = []
 for (let i = 0; i < argv.length; i++) {
   if (argv[i] === '--no-install') flags.install = false
+  else if (argv[i] === '--resume') flags.resume = true
   else if (argv[i] === '--task' && argv[i + 1] !== undefined) flags.task = argv[++i]
-  else if (argv[i].startsWith('-')) fail(`unknown option ${argv[i]}. usage: node scripts/setup-worktree.mjs [<issue id>-<slug>] [--no-install] [--task <ref>]`)
+  else if (argv[i].startsWith('-')) fail(`unknown option ${argv[i]}. usage: node scripts/setup-worktree.mjs [<issue id>-<slug>] [--resume] [--no-install] [--task <ref>]`)
   else positional.push(argv[i])
 }
 if (positional.length > 1) fail('takes one name: <issue id>-<slug>')
+if (flags.resume && positional.length === 0) fail('--resume needs the name of the branch to take over: node scripts/setup-worktree.mjs --resume <issue id>-<slug>')
 
 /* ============================================================================================= *
  * Where this runs.
@@ -164,6 +175,65 @@ function logged(step, run) {
  * 1. The branch.
  * ============================================================================================= */
 
+/** The path of the worktree that has `target` checked out, or null. */
+function holderOf(target) {
+  for (const entry of git(worktree, 'worktree', 'list', '--porcelain').out.split('\n\n')) {
+    const lines = entry.split('\n')
+    if (lines.includes(`branch refs/heads/${target}`)) return lines[0].slice('worktree '.length)
+  }
+  return null
+}
+const hasRef = (ref) => git(worktree, 'rev-parse', '--verify', '--quiet', ref).ok
+const isAncestor = (a, b) => git(worktree, 'merge-base', '--is-ancestor', a, b).ok
+
+/**
+ * Brings the trunk and origin's copy of `target` up to date. Best effort, and bounded: a sandbox has
+ * no network, and a fetch that waits for one must not hold the session's first command. The pattern
+ * is what lets one fetch ask for a branch origin may not have, and the prune drops the copy of one
+ * that has merged and gone.
+ */
+function fetchFor(target) {
+  const copies = `+refs/heads/${target}*:refs/remotes/origin/${target}*`
+  const fetched = spawnSync('git', ['fetch', '--prune', '--quiet', 'origin', TRUNK, copies], { cwd: worktree, env: ENV, stdio: 'ignore', timeout: 30000 })
+  if (fetched.status !== 0) warn(`could not fetch ${TRUNK_REMOTE} (offline or sandboxed); using the local ref`)
+}
+
+/** Refuses a branch and its copy on origin that have parted: a push of either would drop the other's commits. */
+function refuseParted(target) {
+  const [local, remote] = [`refs/heads/${target}`, `refs/remotes/origin/${target}`]
+  if (!hasRef(remote) || isAncestor(local, remote) || isAncestor(remote, local)) return
+  fail(
+    `${target} here and on origin each hold commits the other lacks, and either may hold an approved design. Read both, then run this again: ` +
+      `where the local one is right, as after a rebase of your own, push it with --force-with-lease; where origin's is, delete the local branch.`,
+  )
+}
+
+/** Fast-forwards the `target` branch, checked out here, to origin's copy of it. */
+function catchUp(target) {
+  const remote = `refs/remotes/origin/${target}`
+  if (!hasRef(remote)) return warn(`origin has no ${target}: it was never pushed, or its pull request has merged. Check which before you add to it.`)
+  if (isAncestor(remote, 'HEAD')) return
+  const forward = git(worktree, 'merge', '--ff-only', '--quiet', remote)
+  if (!forward.ok) fail(`could not bring ${target} up to origin's copy: ${forward.err}`)
+}
+
+/** Puts this worktree on the `target` branch that holds work already, and drops `from`, its own empty one. */
+function takeOver(target, from) {
+  const holder = holderOf(target)
+  if (holder === primary) fail(`${target} is checked out in the primary checkout, ${holder}. Its user switches that checkout to ${TRUNK} first.`)
+  if (holder !== null) fail(`${target} is checked out in ${holder}. Check that nothing there is uncommitted, remove that worktree, and run this again.`)
+  if (!hasRef(`refs/heads/${target}`)) {
+    if (!hasRef(`refs/remotes/origin/${target}`)) fail(`there is no ${target} to resume, here or on origin. Without --resume this starts a new branch of that name.`)
+    const made = git(worktree, 'update-ref', `refs/heads/${target}`, `refs/remotes/origin/${target}`, '')
+    if (!made.ok) fail(`could not make ${target} from origin's: ${made.err}`)
+  }
+  refuseParted(target)
+  const moved = git(worktree, 'switch', '--quiet', target)
+  if (!moved.ok) fail(`could not switch to ${target}: ${moved.err}`)
+  git(worktree, 'update-ref', '-d', `refs/heads/${from}`)
+  catchUp(target)
+}
+
 const current = git(worktree, 'symbolic-ref', '--quiet', '--short', 'HEAD')
 if (!current.ok) fail('HEAD is detached here, so there is no branch to name. Finish or abort the rebase first.')
 let branch = current.out
@@ -171,6 +241,12 @@ if (branch.startsWith('agent/')) {
   const name = branch.slice('agent/'.length)
   if (positional[0] !== undefined && positional[0] !== name) {
     fail(`this worktree is already on ${branch}, which names ${name}, not ${positional[0]}`)
+  }
+  // Where scripts/new-worktree.sh put the worktree on the branch, or this ran before.
+  if (flags.resume) {
+    fetchFor(branch)
+    refuseParted(branch)
+    catchUp(branch)
   }
 } else {
   const name = positional[0] ?? basename(worktree)
@@ -180,12 +256,8 @@ if (branch.startsWith('agent/')) {
   }
   const target = `agent/${name}`
 
-  // A stale base is cheap to fix now and costs a rebase later. Best effort, and bounded: a sandbox
-  // has no network, and a fetch that waits for one must not hold the session's first command.
-  const fetched = spawnSync('git', ['fetch', 'origin', TRUNK, '--quiet'], { cwd: worktree, env: ENV, stdio: 'ignore', timeout: 30000 })
-  if (fetched.status !== 0) {
-    warn(`could not fetch ${TRUNK_REMOTE} (offline or sandboxed); using the local ref`)
-  }
+  // A stale base is cheap to fix now and costs a rebase later.
+  fetchFor(target)
   if (git(worktree, 'rev-parse', '--verify', '--quiet', `refs/remotes/${TRUNK_REMOTE}`).ok) {
     if (!git(worktree, 'merge-base', '--is-ancestor', 'HEAD', TRUNK_REMOTE).ok) {
       const head = git(worktree, 'rev-parse', '--short', 'HEAD').out
@@ -200,22 +272,32 @@ if (branch.startsWith('agent/')) {
     }
   }
 
-  if (git(worktree, 'rev-parse', '--verify', '--quiet', `refs/heads/${target}`).ok) {
-    const elsewhere = git(worktree, 'worktree', 'list', '--porcelain').out.includes(`branch refs/heads/${target}\n`)
-    const ahead = git(worktree, 'rev-list', '--count', `${TRUNK_REMOTE}..refs/heads/${target}`)
-    if (elsewhere) fail(`${target} is checked out in another worktree. Pick another slug.`)
-    if (!ahead.ok || ahead.out !== '0') {
-      fail(`${target} exists and holds ${ahead.ok ? ahead.out : 'some'} commit(s) ${TRUNK_REMOTE} lacks. Pick another slug, or ask the operator about that branch.`)
+  if (flags.resume) {
+    if (git(worktree, 'status', '--porcelain', '--untracked-files=no').out !== '') fail('this worktree holds uncommitted changes. Resume a branch in a worktree with none.')
+    takeOver(target, branch)
+  } else {
+    // A branch of this name cut from the trunk would replace origin's at the first forced push.
+    const pushed = `refs/remotes/origin/${target}`
+    if (hasRef(pushed) && !isAncestor(pushed, TRUNK_REMOTE)) {
+      fail(`origin holds ${target}, with commits ${TRUNK_REMOTE} lacks. Pick another slug, or ask the operator about that branch. \`--resume\` takes it over, once no other session works on it.`)
     }
-    const dropped = git(worktree, 'update-ref', '-d', `refs/heads/${target}`)
-    if (!dropped.ok) fail(`could not replace the empty branch ${target}: ${dropped.err}`)
+    if (git(worktree, 'rev-parse', '--verify', '--quiet', `refs/heads/${target}`).ok) {
+      const elsewhere = holderOf(target) !== null
+      const ahead = git(worktree, 'rev-list', '--count', `${TRUNK_REMOTE}..refs/heads/${target}`)
+      if (elsewhere) fail(`${target} is checked out in another worktree. Pick another slug.`)
+      if (!ahead.ok || ahead.out !== '0') {
+        fail(`${target} exists and holds ${ahead.ok ? ahead.out : 'some'} commit(s) ${TRUNK_REMOTE} lacks. Pick another slug, or ask the operator about that branch. \`--resume\` takes it over, once no other session works on it.`)
+      }
+      const dropped = git(worktree, 'update-ref', '-d', `refs/heads/${target}`)
+      if (!dropped.ok) fail(`could not replace the empty branch ${target}: ${dropped.err}`)
+    }
+    // The ref, then HEAD, then the old ref: three writes, and none of them to the shared config.
+    const made = git(worktree, 'update-ref', `refs/heads/${target}`, 'HEAD', '')
+    if (!made.ok) fail(`could not make ${target}: ${made.err}`)
+    const moved = git(worktree, 'symbolic-ref', '-m', `setup-worktree: renamed ${branch} to ${target}`, 'HEAD', `refs/heads/${target}`)
+    if (!moved.ok) fail(`could not move HEAD to ${target}: ${moved.err}`)
+    git(worktree, 'update-ref', '-d', `refs/heads/${branch}`)
   }
-  // The ref, then HEAD, then the old ref: three writes, and none of them to the shared config.
-  const made = git(worktree, 'update-ref', `refs/heads/${target}`, 'HEAD', '')
-  if (!made.ok) fail(`could not make ${target}: ${made.err}`)
-  const moved = git(worktree, 'symbolic-ref', '-m', `setup-worktree: renamed ${branch} to ${target}`, 'HEAD', `refs/heads/${target}`)
-  if (!moved.ok) fail(`could not move HEAD to ${target}: ${moved.err}`)
-  git(worktree, 'update-ref', '-d', `refs/heads/${branch}`)
   branch = target
 }
 const name = branch.slice('agent/'.length)

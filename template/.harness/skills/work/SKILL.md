@@ -65,8 +65,10 @@ With several issues, use the `fan-out-work` skill
 
 A story may have been started before, since its approval can take days. After `git fetch origin`, look for
 its branch with `git branch -a --list '*agent/<story id>-*'`. Where a worktree here is on it
-(`git worktree list`), enter that one, and claim and make nothing. Where the branch exists with no
-worktree here, ask the operator: a second branch would leave two designs for one story.
+(`git worktree list`), enter that one, make nothing, and claim the story if nobody has. Where the branch
+exists with no worktree here, ask the operator whether another session works on it, since a second branch
+would replace its design. If none does, claim the story and {{CLI_WORKTREE_RESUME}}. Where the story had waited for
+another to merge, rebase it onto `origin/main` and read its design again before anything else.
 
 Claim the issue in the tracker (`bd update <id> --claim`); with several, claim every one step 2
 kept, in one bracket, before the first worktree. Make the worktree: {{CLI_WORKTREE_CREATE}}. Its

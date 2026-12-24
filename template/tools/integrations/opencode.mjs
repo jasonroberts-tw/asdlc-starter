@@ -128,7 +128,9 @@ export const opencode = {
   entryPoints: {},
   replacements: {
     CLI_WORKTREE_CREATE: 'run `HARNESS_CLI=opencode bash "$(git rev-parse --show-toplevel)/scripts/new-worktree.sh" <task-ref> <slug>`, and work in the directory it prints',
+    CLI_WORKTREE_RESUME: 'run `HARNESS_CLI=opencode bash "$(git rev-parse --show-toplevel)/scripts/new-worktree.sh" --resume <task-ref> <slug>`, and work in the directory it prints',
     CLI_LANE_LAUNCH: 'Make each lane\'s worktree with `HARNESS_CLI=opencode bash "$(git rev-parse --show-toplevel)/scripts/new-worktree.sh" <task-ref> <slug>`, and launch the `implementer` agent for the lane, with that directory named in its brief as the one it works in (not verified against the CLI: where it cannot launch one there, work the lanes one after another).',
+    CLI_LANE_RESUME: 'launch the `implementer` agent with the story\'s own worktree named in its brief as the directory it works in, and no setup command, since that worktree is set up already.',
     CLI_WORKTREE_REMOVE: 'end the worktree session, then run `git worktree unlock <path>` and `git worktree remove <path>` from the primary checkout',
     CLI_VIA_MERGE: 'check that `git -C "{{PRIMARY_CHECKOUT}}" branch --show-current` prints `main`, then run `git -C "{{PRIMARY_CHECKOUT}}" merge --ff-only {{BRANCH}}`',
     CLI_WORKTREE_ISOLATION: '',

@@ -77,7 +77,7 @@ The operator has approved the per-story design and the pull requests above. The 
 - **Two checks assume one spec per feature.** `template/scripts/hooks/guard-delivery.mjs` looks for the approval in `<feature id>.md`. `template/scripts/check-trace.mjs` reads the criteria and the test plan from the feature's one spec.
 - **`plan-stories` § 2 asks for facts Refine will not have.** A story there names its protected tests and the paths it changes. Those move to the story's specification.
 - **Blind tests need real interfaces.** An implementer and a test writer who share only a Markdown contract can invent different signatures. A specification must therefore commit interface files, and `beforeApprovalPaths` allows only `docs/` and `.scratch/` before approval.
-- **A blind agent's worktree must start from the story's branch.** That branch holds the approved specification and the interface files, and `origin/main` does not. `template/scripts/setup-worktree.mjs` refuses a worktree cut from a commit `origin/main` does not hold, so step 3 has to change that rule.
+- **A blind agent's worktree must start from the story's branch.** That branch holds the approved specification and the interface files, and `origin/main` does not. `template/scripts/setup-worktree.mjs` refuses a worktree cut from a commit `origin/main` does not hold, so step 3 has to change that rule. Step 2 added `--resume`, which puts a worktree cut from the trunk on the story's branch.
 - **`review-feature` has no step in the diagram.** It stays until user acceptance testing takes its place.
 
 ## Order
