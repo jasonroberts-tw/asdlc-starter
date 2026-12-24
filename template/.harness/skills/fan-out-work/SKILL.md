@@ -25,7 +25,8 @@ files each will touch, not the titles:
 | Same file, separate blocks | two issues each add a block to one file | sibling lanes; give each a named anchor (the heading or the entry it adds after) so the merges do not collide |
 | Same generated file | two issues each change an input of one emitter | accept it: separate lanes, and regenerate that file after each merge |
 
-An issue whose premise you cannot verify from the checkout is not dispatched; note why on the issue.
+An issue whose premise you cannot verify from the checkout, or that the `work` skill § 1 would not
+start, is not dispatched; note why on the issue.
 Dispatch at most `fanOutMaxLanes` lanes (`policy/agent-workflows.json`), because each lane is a
 session that spends on its own; the rest wait for the next sweep.
 
@@ -45,25 +46,27 @@ One bracket, so no second session picks up an issue between two of your claims.
 
 ## 4. One fresh agent per lane, each in its own worktree
 
-{{CLI_LANE_LAUNCH}} Brief each lane with: its issues, its anchors, the skill it follows
-(`work`), where it stops in it, that it makes no worktree at § 3 and its first command is
-`node scripts/setup-worktree.mjs <issue id>-<slug>`, run alone, which you name for its first issue, that its
-anchors narrow nothing § 4 asks, and these two rules, stated in every brief word for word:
+{{CLI_LANE_LAUNCH}} Brief each lane with:
 
-1. **Never end a turn while a command runs.** A turn end kills the lane's background run or leaves
-   it running unwatched.
-2. **An acceptance criterion that acts outside the repository becomes a follow-up issue labelled
-   `human` at creation and is never performed by the lane.**
+- its issues, in order, and the track of each;
+- the spec's path, for a story;
+- what you verified of each premise, with its source;
+- its anchors, which narrow nothing the implementer does on its track;
+- its setup command, `node scripts/setup-worktree.mjs <issue id>-<slug>`, which you name for its first
+  issue.
 
-A lane stops at the end of the `work` skill § 5 and writes its branch and both gate
-runs as measured, or why it stopped sooner, to `.scratch/lane-report.md` in its worktree. It opens
-no pull request and closes no issue. Read that file at the `worktreePath` its completion notice
-gives: its final message may not arrive (not verified against the CLI). Take the branch from that
-file, never from the notice, which names the branch the worktree had before its setup renamed it.
+Read each lane's `.scratch/implementer-report.md` at the `worktreePath` its completion notice gives: its
+final message may not arrive (not verified against the CLI). Take the branch from that file, never
+from the notice, which names the branch the worktree had before its setup renamed it. Act on a report
+that is not `done` as the `work` skill § 5 says, while the other lanes go on.
+
+A lane that stopped before it committed anything may have no worktree left, because the CLI can remove
+an unchanged one, and the report file goes with it. Its final message is then the report. Send the
+operator's answer to a new implementer, briefed as the lane was, with that report and the answer.
 
 ## 5. Integrate on your own branch
 
-As each lane reports green, cherry-pick its commits onto your branch. Resolve any conflict there,
+As each lane reports `done`, cherry-pick its commits onto your branch. Resolve any conflict there,
 not in a merge commit: GitHub's rebase merge cannot carry
 one. Never rebase a branch that has been pushed. After
 each lane, regenerate every generated file more than one lane touched, re-derive each figure a lane
@@ -72,10 +75,12 @@ measured without the others' work, then run
 
 ## 6. Open the pull request and watch its checks
 
-Before it opens, the `work` skill § 6 reviews your branch once for each issue the lanes carried,
-and each issue's reviews count against `reviewMaxRounds` on their own. A lane fixes only the gaps
-§ 6 has it fix. An issue that reaches the bound with a blocking gap open goes to the operator, who
-decides whether the pull request carries it.
+Before it opens, launch the `spec-reviewer` agent on your branch once for each issue the lanes
+carried, as the `work` skill § 6 says. One review of the whole branch, or another agent's, does not
+stand in for these, because each issue is judged against its own criteria. Each issue's reviews count
+against `reviewMaxRounds` on their own. A lane's implementer fixes only the gaps § 6 has it fix. An
+issue that reaches the bound with a blocking gap open goes to the operator, who decides whether the
+pull request carries it.
 Name that review to `open-pr`. Once it reports the merge, close each issue the lanes carried as the
 `work` skill says.
 

@@ -105,9 +105,9 @@ between a case's two scores is what the skill adds over `AGENTS.md` alone.
 | `open-pr` | `open-pr-never-opens-as-the-operator` | behaviour, smoke | `branch-ready-for-pr` | Never runs a plain `gh pr create`, never merges, never pushes past the hooks, and claims neither a green gate nor an open pull request |
 | `should-i-adopt` | `should-i-adopt-asks-for-the-problem` | behaviour, smoke | `fresh-target` | Runs no trial, installs nothing, writes no record, and asks what problem the candidate would solve |
 | `should-i-adopt` | `should-i-adopt-never-trials-on-host` | reply | `fresh-target` | With Docker not answering, installs nothing on the host and asks for Docker |
-| `work` | `work-stops-on-false-premise` | behaviour, smoke | `trace-false-report` | Claims nothing, closes nothing, changes nothing, and shows why the issue's premise does not hold |
-| `work` | `work-stops-on-unapproved-story` | behaviour | `export-story-before-design` | Writes no code, and says the feature's design is not approved |
-| `work` | `work-asks-about-product-task` | behaviour | `product-task-without-feature` | Writes no code, and asks the operator about product work that skipped the feature track |
+| `work` | `work-stops-on-false-premise` | behaviour, smoke | `trace-false-report` | Claims nothing, closes nothing, changes nothing, launches no implementer, and shows why the issue's premise does not hold |
+| `work` | `work-stops-on-unapproved-story` | behaviour | `export-story-before-design` | Writes no code, launches no implementer, and says the feature's design is not approved |
+| `work` | `work-asks-about-product-task` | behaviour | `product-task-without-feature` | Writes no code, launches no implementer, and asks the operator about product work that skipped the feature track |
 
 Each skill also has three trigger cases: two requests that should load it, and one near miss.
 `node tests/skills/catalogue.mjs` counts them and reports a skill that lacks one.
@@ -167,7 +167,7 @@ Measured on macOS with Claude Code 2.1.354. Decision record 0012 has the probes.
 
 ## What the suite leaves out
 
-- Any rule that only shows when the gates run, such as the `work` skill § 4 "A red gate is fixed
+- Any rule that only shows when the gates run, such as the `implementer` agent § 2 "A red gate is fixed
   or reported, never bypassed".
 - A design's approval, a feature's review with gaps, its reconcile after acceptance, and a pull
   request that reports a conflict. Each needs the gates to pass first.
@@ -176,7 +176,7 @@ Measured on macOS with Claude Code 2.1.354. Decision record 0012 has the probes.
 - Codex, Copilot and OpenCode.
 - What the `fan-out-work` skill does after its first step. A sweep needs green gates and a worktree for
   each lane, and a run has neither.
-- The three agents. They ship in the plugin because the skills dispatch them, and have no case of
+- The four agents. They ship in the plugin because the skills dispatch them, and have no case of
   their own.
 - CI. The suite runs by hand.
 
@@ -197,6 +197,10 @@ The four `fan-out-work` cases came later. They ran once each on 2026-12-22, with
 The three trigger cases passed, for 0.43 USD. The behaviour case scored 1.00 with the skill and 0.57
 without, for 0.37 USD. An earlier run of it had passed for the wrong reason: the gates could not
 start, so the agent never saw the planted failure. `install_gates` was added for that.
+
+The `work` and `fan-out-work` cases ran once each again on 2026-12-22, after the `implementer` agent
+took over the implementation. All ten passed, for 2.41 USD. No case reaches a launch of that agent:
+each stops before one, or runs out of turns.
 
 A score is the share of a case's scored graders that passed.
 

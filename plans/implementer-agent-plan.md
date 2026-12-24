@@ -2,6 +2,8 @@
 
 **Written:** 2026-12-22
 
+**Status:** Pull request 1 merged on 2026-12-22 as PR 43. Pull request 2 departs from the table below in one place: the checks that stop a story with no approved design, and a product task with no feature, moved to `work` § 1, before the claim, because each ends in a question for the operator.
+
 **This is step 1 of the order in `docs/adr/0013-a-design-is-approved-per-story.md`. It moves implementation out of the `work` skill into an agent, and turns the `fan-out-work` agent into a skill.** Where this plan and that record disagree, the record wins.
 
 It changes who does the work, not the rules the work follows. The four tracks, Gate 2, protected tests, the review bound and `via-merge` stay as they are.

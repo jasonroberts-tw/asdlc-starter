@@ -49,7 +49,8 @@ test('Claude remains the default and renders the existing hooks and licensed ski
   assert.ok(!files.has('.claude/agents/fan-out-work.md'))
   assert.ok(files.get('.claude/skills/work/SKILL.md').includes('call `EnterWorktree` with the name `<issue id>-<slug>`'))
   assert.ok(files.get('.claude/skills/work/SKILL.md').includes('`node scripts/setup-worktree.mjs`'))
-  assert.ok(files.get('.claude/skills/fan-out-work/SKILL.md').includes('isolation: "worktree"'))
+  assert.ok(files.get('.claude/skills/fan-out-work/SKILL.md').includes('Launch each lane as the `implementer` agent, with the Agent tool\'s `isolation: "worktree"`'))
+  assert.ok(files.get('.claude/agents/implementer.md').includes('name: implementer'))
   assert.ok(!files.get('.claude/skills/work/SKILL.md').includes('{{'))
   // Inside a worktree it made, Claude Code refuses a git command aimed at the primary checkout, and
   // `ExitWorktree` refuses action `remove` once the branch holds a commit (docs/adr/0008). On
@@ -58,6 +59,8 @@ test('Claude remains the default and renders the existing hooks and licensed ski
   // names a form the CLI refuses.
   const briefing = files.get('.claude/worktree-CONTEXT.md.tmpl')
   assert.ok(briefing.includes('call `ExitWorktree` with action `keep`'))
+  // The briefing wins over other guidance, and told every reader to open the pull request.
+  assert.ok(briefing.includes('As the `implementer` agent, stop here and report'))
   assert.ok(briefing.includes('run `git merge --ff-only {{BRANCH}}`'))
   assert.ok(!briefing.includes('git -C {{PRIMARY_CHECKOUT}}'))
   assert.ok(!briefing.includes('{{CLI_'))
@@ -84,6 +87,7 @@ test('Codex renders discoverable skills, native TOML agents, and supported comma
   assert.ok(files.has('.agents/skills/root-cause/LICENSE'))
   assert.ok(files.get('.agents/skills/work/SKILL.md').includes('HARNESS_CLI=codex'))
   assert.ok(!files.get('.agents/skills/work/SKILL.md').includes('EnterWorktree'))
+  assert.equal(parse(files.get('.codex/agents/implementer.toml')).name, 'implementer')
   // The lane launch its dispatcher is given names the worktree script, and no Claude tool.
   assert.ok(files.get('.agents/skills/fan-out-work/SKILL.md').includes('HARNESS_CLI=codex bash'))
   assert.ok(!files.get('.agents/skills/fan-out-work/SKILL.md').includes('isolation:'))
@@ -103,6 +107,7 @@ test('Copilot renders .github skills, agent profiles, and Claude-compatible comm
   const assessor = files.get('.github/agents/skill-assessor.agent.md')
   assert.ok(assessor.includes('name: skill-assessor') && assessor.includes('tools: read, search\n'))
   assert.ok(files.has('.github/skills/root-cause/LICENSE'))
+  assert.ok(files.has('.github/agents/implementer.agent.md'))
   assert.ok(files.get('.github/skills/work/SKILL.md').includes('HARNESS_CLI=copilot'))
   assert.ok(!files.get('.github/skills/work/SKILL.md').includes('EnterWorktree'))
   assert.ok(!files.get('.github/skills/open-pr/SKILL.md').includes('ExitWorktree'))
@@ -131,6 +136,7 @@ test('OpenCode renders .opencode skills, agents with permission rules, and a plu
     if (file.endsWith('/SKILL.md')) assert.ok(markdown(text, file).description.length <= 1024, 'OpenCode skips a skill whose description is longer: ' + file)
   }
   assert.ok(files.has('.opencode/skills/root-cause/LICENSE'))
+  assert.ok(files.has('.opencode/agents/implementer.md'))
   assert.ok(files.get('.opencode/skills/work/SKILL.md').includes('HARNESS_CLI=opencode'))
   assert.ok(!files.get('.opencode/skills/work/SKILL.md').includes('EnterWorktree'))
   assert.ok(!files.get('.opencode/skills/open-pr/SKILL.md').includes('ExitWorktree'))
