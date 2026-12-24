@@ -102,9 +102,11 @@ export function steps({ container = false, warnOnly = false } = {}) {
       name: 'packages',
       need: () => { const stale = stalePackages(); return stale.length ? `npm ci${inDirs(stale)}` : null },
       // Each directory's install is recorded as it finishes, so a later one that fails leaves the earlier current.
+      // `npm ci` makes no node_modules for a lockfile with no dependencies, so the record makes it.
       act: () => {
         for (const dir of stalePackages()) {
           run('npm', ['ci'], { dir })
+          mkdirSync(join(ROOT, dir, 'node_modules'), { recursive: true })
           writeFileSync(join(ROOT, dir, LOCK_MARKER), lockState(ROOT, dir).want)
         }
       },
@@ -206,7 +208,7 @@ spawnSync('git', ['config', 'hook.asdlc-protect-refs.event', 'reference-transact
     writeFileSync(join(root, '.beads/config.yaml'), 'sync.remote: "fixture"\n')
     // `product:install` leaves a file, and `product:probe` passes once it is there, as a real pair does.
     writeFileSync(join(bin, 'mise'), `#!/bin/sh\n${log('mise')}\n[ "$1" = ls ] && printf "%s" "$STUB_MISE_MISSING"\nif [ "$1 $2" = "run product:install" ]; then [ -n "$STUB_PRODUCT_INSTALL_FAILS" ] && exit 1; touch .product-installed; fi\nif [ "$1 $2" = "run product:probe" ]; then [ -f .product-installed ] || exit 1; fi\nexit 0\n`, { mode: 0o755 })
-    writeFileSync(join(bin, 'npm'), `#!/bin/sh\n${log('npm')}\n[ -n "$STUB_NPM_FAILS" ] && exit 1\n[ "$(basename "$PWD")" = "$STUB_NPM_FAILS_IN" ] && exit 1\nmkdir -p node_modules\n`, { mode: 0o755 })
+    writeFileSync(join(bin, 'npm'), `#!/bin/sh\n${log('npm')}\n[ -n "$STUB_NPM_FAILS" ] && exit 1\n[ "$(basename "$PWD")" = "$STUB_NPM_FAILS_IN" ] && exit 1\n[ -n "$STUB_NPM_NO_DEPENDENCIES" ] && exit 0\nmkdir -p node_modules\n`, { mode: 0o755 })
     writeFileSync(join(bin, 'bd'), `#!/bin/sh\n${log('bd')}\n[ -n "$STUB_BD_NOOP" ] && exit 0\nmkdir -p .beads/embeddeddolt\neval "\${STUB_BD:-:}"\n`, { mode: 0o755 })
     writeFileSync(join(bin, 'git'), `#!/bin/sh\n[ "$1" = --version ] && [ -n "$STUB_GIT_VERSION" ] && { echo "git version $STUB_GIT_VERSION"; exit 0; }\nexec "${realGit}" "$@"\n`, { mode: 0o755 })
     // The doctor asks a login shell for node; the machine's own would find its node, not the pin (a CI runner's).
@@ -332,6 +334,18 @@ spawnSync('git', ['config', 'hook.asdlc-protect-refs.event', 'reference-transact
     assert.equal(r.status, 1)
     assert.match(r.stdout, /\[bootstrap\] fail packages: `npm ci` in app\/ exited 1/)
     assert.ok(existsSync(join(f.root, LOCK_MARKER)) && !existsSync(join(f.root, 'app', LOCK_MARKER)))
+  })
+  test('a lockfile with no dependencies, for which `npm ci` passes and makes no node_modules, is recorded, and a second run finds it current', () => {
+    const f = fixture((c) => { twoPackages(c); c.env.STUB_NPM_NO_DEPENDENCIES = '1' })
+    let r = f.bootstrap()
+    assert.equal(r.status, 0, out(r))
+    assert.equal(npmRuns(f), 2)
+    assert.match(r.stdout, /ok +checkout: app\/node_modules matches app\/package-lock\.json/)
+    assert.match(r.stdout, /\[doctor\] \d+ ok, 0 warn, 0 fail/)
+    r = f.bootstrap()
+    assert.equal(r.status, 0, out(r))
+    assert.match(r.stdout, /3\. packages: nothing to do/)
+    assert.equal(npmRuns(f), 0)
   })
   /** Give the clone a `tasks.toml` that defines `names`. */
   const productTasks = (names) => ({ root }) => writeFileSync(join(root, 'tasks.toml'), names.map((name) => `["${name}"]\nrun = "true"\n`).join('\n'))

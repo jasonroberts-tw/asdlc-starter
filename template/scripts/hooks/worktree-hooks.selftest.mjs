@@ -1371,7 +1371,7 @@ writeFileSync(
   join(quietBin, 'npm'),
   '#!/bin/sh\n[ -n "$STUB_NPM_LOG" ] && echo "$1 in $(basename "$PWD")" >>"$STUB_NPM_LOG"\n' +
     'echo "git-hooks --prepare: unchanged hook.asdlc-pre-push.command"\necho "added 219 packages in 3s"\n' +
-    '[ -n "$STUB_NPM_FAILS" ] && { echo "npm error code ETARGET" >&2; exit 1; }\nmkdir -p node_modules\n',
+    '[ -n "$STUB_NPM_FAILS" ] && { echo "npm error code ETARGET" >&2; exit 1; }\n[ -n "$STUB_NPM_NO_DEPENDENCIES" ] && exit 0\nmkdir -p node_modules\n',
   { mode: 0o755 },
 )
 /** Set up a fresh worktree `name` of the quiet project, with the stub npm first on the PATH. */
@@ -1475,6 +1475,20 @@ check(
   'an `npm ci` that fails in app/ exits 1, names app/, and records no install there',
   appFails.code === 1 && appFails.stderr.includes('`npm ci` in app/ failed') && recordedIn('app') === null,
   npmWhy(appFails),
+)
+writeFileSync(npmLog, '')
+const appEmpty = quietRun(packaged, [], { STUB_NPM_LOG: npmLog, STUB_NPM_NO_DEPENDENCIES: '1' })
+check(
+  'an `npm ci` that passes in app/ and makes no node_modules, as npm does for a lockfile with no dependencies, is recorded',
+  appEmpty.code === 0 && npmRuns() === 'ci in app\n' && recordedIn('app') === lockHashOf('app'),
+  `app=${recordedIn('app')} ${npmWhy(appEmpty)}`,
+)
+writeFileSync(npmLog, '')
+const appEmptyAgain = quietRun(packaged, [], { STUB_NPM_LOG: npmLog, STUB_NPM_NO_DEPENDENCIES: '1' })
+check(
+  'and run again, it runs no npm there',
+  appEmptyAgain.code === 0 && npmRuns() === '' && appEmptyAgain.stdout.includes('packages: nothing to install'),
+  npmWhy(appEmptyAgain),
 )
 rmSync(quiet, { recursive: true, force: true })
 
