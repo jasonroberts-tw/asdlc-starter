@@ -36,8 +36,8 @@ The Claude and Copilot adapters pass `tools` through to limit a read-only agent,
 it. Copilot reads Claude's tool names there. The OpenCode adapter turns `tools` into `permission`
 rules that deny every tool except the listed ones.
 
-CLI substitutions are `{{CLI_WORKTREE_CREATE}}`, `{{CLI_WORKTREE_REMOVE}}`,
-`{{CLI_LANE_LAUNCH}}`, `{{CLI_VIA_MERGE}}`, and `{{CLI_WORKTREE_ISOLATION}}`. A substitution's value may hold a
+CLI substitutions are `{{CLI_WORKTREE_CREATE}}`, `{{CLI_WORKTREE_RESUME}}`, `{{CLI_WORKTREE_REMOVE}}`,
+`{{CLI_LANE_LAUNCH}}`, `{{CLI_LANE_RESUME}}`, `{{CLI_VIA_MERGE}}`, and `{{CLI_WORKTREE_ISOLATION}}`. A substitution's value may hold a
 briefing substitution, which is filled later. Unknown CLI substitutions are errors. Briefing substitutions such
 as `{{WORKTREE_PATH}}` are filled later by `scripts/render-worktree-context.mjs`.
 

@@ -18,7 +18,12 @@ export const claude = {
   },
   replacements: {
     CLI_WORKTREE_CREATE: 'call `EnterWorktree` with the name `<issue id>-<slug>`',
+    CLI_WORKTREE_RESUME: 'call `EnterWorktree` with the name `<issue id>-<slug>`, where the first command is `node scripts/setup-worktree.mjs --resume <issue id>-<slug>`',
     CLI_LANE_LAUNCH: 'Launch each lane as the `implementer` agent, with the Agent tool\'s `isolation: "worktree"`, which gives it a worktree of its own.',
+    // Git holds a branch in one worktree at a time, and the Agent tool can start a lane in no worktree
+    // but one it makes. A lane that entered the story's worktree with EnterWorktree's `path` would keep
+    // it, but the docs do not say what that does to the lanes beside it (read 2026-12-24).
+    CLI_LANE_RESUME: 'check that `git status --porcelain` prints nothing in the story\'s worktree. Where a lane ran there before, read its `.scratch/implementer-report.md` and put it in the new brief, because it goes with the worktree. Then remove that worktree, because git holds a branch in one worktree at a time: call `ExitWorktree` with action `keep` when you are in it, and run `git worktree remove <path>` from the primary checkout. Launch the lane as above, with `node scripts/setup-worktree.mjs --resume <issue id>-<slug>` as its setup command, which puts its new worktree on that branch.',
     // Both finishes leave the worktree before they act on the primary checkout. Measured on Claude
     // Code 2.1.302 and 2.1.322 (docs/adr/0008): inside a worktree it made, the CLI refuses
     // `git -C <primary>` and `cd <primary> && git`, and `ExitWorktree` refuses action `remove` once

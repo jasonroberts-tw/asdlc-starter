@@ -1,6 +1,6 @@
 ---
 name: fan-out-work
-description: Dispatch the ready issues of the task store to parallel lanes, one fresh agent per lane in its own worktree, and integrate what they produce. Use when asked to sweep, fan out or parallelise ready work
+description: Dispatch the ready issues of the task store to parallel lanes, one fresh agent per lane in its own worktree, and integrate what they produce - for stories, design each one first, have the operator approve the designs together, and open a pull request for each. Use when asked to sweep, fan out or parallelise ready work, to design several stories in one sitting, or to build several approved stories
 ---
 
 # Fan out ready work
@@ -26,15 +26,22 @@ files each will touch, not the titles:
 | Same generated file | two issues each change an input of one emitter | accept it: separate lanes, and regenerate that file after each merge |
 
 An issue whose premise you cannot verify from the checkout, or that the `work` skill § 1 would not
-start, is not dispatched; note why on the issue. Nor is a story whose feature's spec says `Intent
-confirmed`: its design is approved on a branch of its own, which no lane starts from. The `work` skill
-takes it alone.
+start, is not dispatched; note why on the issue.
+
+A sweep carries stories or other issues, never both, because each story has a pull request of its own
+and the others share one. Take the kind the operator named, else the kind of the first issue in the
+queue, and report the rest as waiting. In a sweep of stories each lane is one story, and of two that
+rewrite the same lines the second gets a dependency on the first and waits, unclaimed. One whose files
+its design will settle stays in: § 4 finds its overlaps.
+
 Dispatch at most `fanOutMaxLanes` lanes (`policy/agent-workflows.json`), because each lane is a
 session that spends on its own; the rest wait for the next sweep.
 
-Write the partition to `.scratch/sweep.md` before you claim anything: one row per lane, with its
-issues, the files each touches, the overlap kind and the anchor. Claiming is the first step another
-session or a watching user would want to catch.
+Write the partition to `.scratch/sweep.md` before you claim anything: one row per lane, with its issues,
+the files each touches, the overlap kind and the anchor. Claiming is the first step another session or a
+watching user would want to catch. For stories, leave the worktree of § 1 and write it in the primary
+checkout, since you will move between their worktrees. Keep each one's branch, pull request and state in
+it, updated each time you are back there, before you enter the next worktree.
 
 That file locks the sweep: its issues are the sweep's whole work. An issue filed after it is
 written, by you, a lane or a reviewer, at any priority, joins no lane and no round of fixes. It
@@ -46,16 +53,49 @@ compaction, read the file again, not the queue.
 
 One bracket, so no second session picks up an issue between two of your claims.
 
-## 4. One fresh agent per lane, each in its own worktree
+## 4. For stories: design them, then wait for the operator
 
-{{CLI_LANE_LAUNCH}} Brief each lane with:
+Take a story to § 5 now, before you design any other, when its feature's spec on `origin/main` or its
+own specification at its branch's head says `Design approved`. Its approval is recorded, and GitHub
+shows the review as dismissed once anything was pushed after it, so never ask for it again. One whose
+lane had finished goes to § 6.
+
+Design the others yourself, one after another, because two agents would settle one question in two ways.
+For each, leave the worktree you are in without removing it, enter or make the story's own as the `work`
+skill § 3 says, and run the `specify` skill there, up to the open draft pull request. Do not ask for its
+review yet.
+
+A story waits when its design names a module or test path that an earlier one of this sweep names, or
+relies on a decision record that one writes, because those reach it only by merging. Give the pair a
+dependency, commit and push what its design holds, open no pull request for it, note why on the issue, and give
+up your claim (`bd update <id> --status open --assignee ""`), so the queue offers it once the other has
+merged.
+
+Then give the operator one table: each story, its pull request's URL, the choices it asks them to approve,
+and what waits on what. Ask for an approving review of each on GitHub, in any order, and end the turn. In
+an autonomous session, note each URL on its issue and stop.
+
+When they say they have reviewed, run the `specify` skill § 8 from its `--record` command in each story's
+worktree, then its § 9 for each it records, and push that branch. Take those to § 5 at once. A story
+with no approval, or with changes asked for, holds back no other: make the changes, and ask again for
+that one.
+
+A sweep asked for later, in another session, starts here for the stories that wait: `.scratch/sweep.md` in
+the primary checkout and `gh pr list --draft` show them.
+
+## 5. One fresh agent per lane, each in its own worktree
+
+{{CLI_LANE_LAUNCH}} A story designed in § 4 has a branch already, which its lane goes on from:
+{{CLI_LANE_RESUME}}
+
+Brief each lane with:
 
 - its issues, in order, and the track of each;
-- the feature's spec path, for a story;
+- for a story, the paths of its specification, when it has one, and of its feature's spec;
 - what you verified of each premise, with its source;
 - its anchors, which narrow nothing the implementer does on its track;
 - its setup command, `node scripts/setup-worktree.mjs <issue id>-<slug>`, which you name for its first
-  issue.
+  issue, unless the launch above gives another.
 
 Read each lane's `.scratch/implementer-report.md` at the `worktreePath` its completion notice gives: its
 final message may not arrive (not verified against the CLI). Take the branch from that file, never
@@ -66,7 +106,24 @@ A lane that stopped before it committed anything may have no worktree left, beca
 an unchanged one, and the report file goes with it. Its final message is then the report. Send the
 operator's answer to a new implementer, briefed as the lane was, with that report and the answer.
 
-## 5. Integrate on your own branch
+## 6. For stories: a pull request each
+
+As each lane reports `done`, enter its worktree and take the story through the `work` skill § 5 to § 7,
+on its own branch. Launch its `spec-reviewer` from inside that worktree, and stay there until the
+review reports. Only then enter another story's worktree. A reviewer works where you launch it, so one
+launched from another story's worktree tests that story's code.
+
+Never cherry-pick one story's commits onto another's branch, because the operator approved each
+design on its own pull request. When `open-pr` waits for a review or a merge, leave its
+watcher running and take up the next lane that has reported.
+
+After one merges, run `git fetch origin`, and for each other open one `git merge-tree --write-tree
+--name-only origin/main origin/<its branch>`. Rebase and push only one that conflicts, or that holds a
+generated file the merge changed, which you regenerate. The push dismisses an approval already given, so
+run `--record` first where that is a design's, and tell the operator which one needs another review.
+Close each story as the `work` skill § 8 says. Then go to § 9.
+
+## 7. For other issues: integrate on your own branch
 
 As each lane reports `done`, cherry-pick its commits onto your branch. Resolve any conflict there,
 not in a merge commit: GitHub's rebase merge cannot carry
@@ -75,7 +132,7 @@ each lane, regenerate every generated file more than one lane touched, re-derive
 measured without the others' work, then run
 `mise run gates`.
 
-## 6. Open the pull request and watch its checks
+## 8. For other issues: open the pull request and watch its checks
 
 Before it opens, launch the `spec-reviewer` agent on your branch once for each issue the lanes
 carried, as the `work` skill § 6 says. One review of the whole branch, or another agent's, does not
@@ -86,12 +143,13 @@ pull request carries it.
 Name that review to `open-pr`. Once it reports the merge, close each issue the lanes carried as the
 `work` skill says.
 
-## 7. Report one table
+## 9. Report one table
 
 | Lane | Issues | Branch | Gates (as measured) | Merged | Follow-ups filed |
 |---|---|---|---|---|---|
 
-Then: issues not dispatched and lanes kept, each with why, and every issue filed during the sweep.
+Then: stories that wait for an approval or for another story, issues not dispatched and lanes kept, each
+with why, and every issue filed during the sweep.
 
 The sweep ends with this report. Start no second sweep unless the operator asks for one, because a
 sweep's own findings refill the queue it was sent to empty.

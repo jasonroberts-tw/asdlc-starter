@@ -2,7 +2,7 @@
 
 **Written:** 2026-12-24
 
-**Status:** Approved by the operator on 2026-12-24, with the answers in § The operator's answers. Pull request 1 merged on 2026-12-24 as PR 46. Pull request 2 is built, and departs from the plan below in the ways § What pull request 2 changed says.
+**Status:** Approved by the operator on 2026-12-24, with the answers in § The operator's answers. Pull request 1 merged on 2026-12-24 as PR 46. Pull request 2 merged the same day as PR 47, and departs from the plan below in the ways § What pull request 2 changed says. Pull request 3 is built, as § Stories in parallel says.
 
 **This is step 2 of the order in `docs/adr/0013-a-design-is-approved-per-story.md`.** It moves slicing into `refine`, gives each story a specification of its own, and reads a story's approval from the story's branch. Where this plan and that record disagree, the record wins.
 
@@ -100,7 +100,15 @@ A sweep needs three changes before it can take stories in the new form:
 - **A lane must start from the story's branch.** `setup-worktree.mjs` refuses a branch that already holds commits. A `--resume` option would take that branch over when no other worktree has it checked out.
 - **The operator needs a way to approve several specifications at once.** The operator said yes to this.
 
-I would confirm the details of this one after pull request 2 merges, because it depends on how `specify` works in practice.
+The operator confirmed the details on 2026-12-24:
+
+- **The sweep's own session writes the specifications, one after another.** One agent for each story would be faster, but two agents can settle one question in two ways, and the operator would find that only in review.
+- **The sweep stops once every draft pull request is open,** and gives the operator one table. Afterwards it builds each approved story, and one with no approval holds back no other.
+- **A story waits for an earlier one of the sweep** when both designs name one path, or when it relies on a decision record the earlier one writes.
+- **A sweep carries stories or other issues, never both.** The others still share one pull request.
+- **A story of a feature approved whole gets a pull request of its own too.** `0013` gives every story one.
+
+A lane takes over the story's branch with `setup-worktree.mjs --resume`. A subagent can also enter an existing worktree with `EnterWorktree` and its `path`. That would need no `--resume`, but Claude Code's documentation, read on 2026-12-24, does not say whether several subagents can do it at once. For the other CLIs, the lane works in the story's own worktree.
 
 ## The operator's answers
 
@@ -134,7 +142,7 @@ Pull request 2, as well:
 - One trial takes a small feature from a request to a story's closed issue. Its history shows the approval commit before the first code commit.
 - One trial where nobody has approved: no code is written.
 
-Pull request 3, as well: a trial with two stories ends in two branches, each ready for its own pull request.
+Pull request 3, as well: a trial with two stories ends in two branches, each ready for its own pull request. It also shows that Claude Code lets a lane's worktree take over a story's branch, which only Git has been seen to allow (E4).
 
 The evaluations and trials cost money, so each needs the operator's yes and a cap.
 
@@ -143,6 +151,6 @@ The evaluations and trials cost money, so each needs the operator's yes and a ca
 - **E1.** `guard-delivery.mjs` matches `Design approved` or `Shipped` in `<specDirectory>/<feature id>.md` on `origin/main`.
 - **E2.** `check-trace.mjs` reads the criteria and the test plan from the one file that the feature's `spec_id` names.
 - **E3.** On 2026-12-24, in a scratch Tracker, a story took a `--spec-id` of its own and `bd children --json` returned it. So `check-trace.mjs` needs no extra call for each story.
-- **E4.** On 2026-12-24, in a scratch repository, a fresh worktree switched to an existing `agent/` branch that held a commit. The shared config was locked, and git did not write to it. So `--resume` is possible in git. Claude Code's own isolation was not tried.
+- **E4.** On 2026-12-24, in a scratch repository, a fresh worktree switched to an existing `agent/` branch that held a commit. The shared config was locked, and git did not write to it. So `--resume` is possible in git. Claude Code's own isolation was tried in the trial of E6.
 - **E5.** `fan-out-work` § 5 and § 6 cherry-pick every lane onto one branch and open one pull request.
-- **Not verified.** Whether one Claude Code session can move between several stories' worktrees, which question 2's option A may need.
+- **E6.** The two-story trial of 2026-12-24 met its condition: two branches, each with a pull request of its own. One Claude Code session moved between both stories' worktrees, as question 2's option A needs. ADR 0013 E4 records the trial and the fault it showed in the reviews.

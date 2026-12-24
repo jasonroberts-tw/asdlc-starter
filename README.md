@@ -91,7 +91,8 @@ the agent that other agents are editing the
 repository at the same time. So the agent prefers additive changes, and it stops on a rebase
 conflict it did not expect. The `fan-out-work` skill splits the ready queue into lanes by the files
 each issue touches, so two lanes never rewrite the same lines. It writes that split down before it
-claims anything, and the written list locks the sweep. An issue found during the sweep waits in the
+claims anything, and the written list locks the sweep. In a sweep of stories it writes each design first
+and stops, so the operator can review them in one sitting, and each story keeps a pull request of its own. An issue found during the sweep waits in the
 queue, and a second sweep starts only when the operator asks, because a sweep that takes on what it
 finds has no end. Before it pushes, the `open-pr` skill
 test-merges the branch against each open pull request that touches the same files. It then watches

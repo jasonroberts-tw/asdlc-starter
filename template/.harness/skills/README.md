@@ -6,7 +6,7 @@
 |---|---|
 | `add-skill/` | Admit, re-pin or remove an outside skill through its checks, and list what a tracked skill's change touches |
 | `add-task/` | Add, rename, or remove a public task and its gate wiring |
-| `fan-out-work/` | Dispatch a locked list of ready issues to parallel worktree lanes, and integrate what they produce |
+| `fan-out-work/` | Dispatch a locked list of ready issues to parallel worktree lanes, and integrate what they produce: for stories, after the operator approves their designs together, with a pull request each |
 | `open-pr/` | Open a pull request, watch checks, and finish integration |
 | `refine/` | Turn a request into a feature's confirmed use case, non-goals, acceptance criteria and stories, up to Gate 1; includes the NFR list and a worked example |
 | `review-feature/` | Review a feature whose stories are closed, reconcile its spec with what shipped, and close it |

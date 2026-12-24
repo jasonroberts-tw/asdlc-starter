@@ -869,7 +869,7 @@ check(
 )
 check('and writes no tracking config', trackingKeys('held').length === 0, JSON.stringify(trackingKeys('held')))
 
-const CUTS_BRANCH = 'git -C "$REPO_ROOT" branch --no-track "$BRANCH" "origin/$TRUNK"'
+const CUTS_BRANCH = 'git -C "$REPO_ROOT" branch --no-track "$BRANCH" "$START"'
 const ADDS_WORKTREE = 'git -C "$REPO_ROOT" worktree add --lock --reason "$LOCK_REASON" "$WORKTREE_PATH" "$BRANCH"'
 check(
   "negative: the doctoring reaches the script's branch and worktree lines",
@@ -1063,6 +1063,47 @@ check(
   raceWhy(unlocked),
 )
 
+// --resume, for the CLIs that have no worktree tool. In the scratch review of 2026-12-24, a story whose
+// branch only origin held was cut again from the trunk, and the forced push that followed replaced its
+// approved design there.
+console.log('new-worktree: --resume')
+{
+  const push = (name, message) => {
+    const made = provision(lockScript, name, lockPrimary)
+    git(made.path, ...AS, 'commit', '-q', '--allow-empty', '-m', message)
+    git(made.path, 'push', '-q', 'origin', `agent/${name}`)
+    git(lockPrimary, 'worktree', 'remove', '--force', '--force', made.path)
+    return git(lockPrimary, 'rev-parse', `agent/${name}`).trim()
+  }
+  const resume = (name) => {
+    const r = spawnSync('bash', [lockScript, '--resume', name], { cwd: lockPrimary, env: { ...GIT_ENV, HARNESS_CLI: 'codex' }, encoding: 'utf8' })
+    return { code: r.status ?? 1, stdout: r.stdout ?? '', stderr: r.stderr ?? '' }
+  }
+  const at = (name) => git(lockPrimary, 'rev-parse', `agent/${name}`).trim()
+  const listed = (name) => tryGit(lockPrimary, 'worktree', 'list', '--porcelain').out.split('\n').includes(`branch refs/heads/agent/${name}`)
+  const here = push('res-1-here', 'an approved design')
+  const local = resume('res-1-here')
+  check('--resume puts a worktree on a branch that holds work here', local.code === 0 && listed('res-1-here') && at('res-1-here') === here, raceWhy(local))
+  const there = push('res-2-origin', 'an approved design')
+  git(lockPrimary, 'branch', '-D', 'agent/res-2-origin')
+  const plain = provision(lockScript, 'res-2-origin', lockPrimary)
+  check('without --resume, a branch only origin has is refused, and none is made', plain.code !== 0 && plain.stderr.includes('origin holds agent/res-2-origin') && tryGit(lockPrimary, 'rev-parse', '--verify', '--quiet', 'refs/heads/agent/res-2-origin').code !== 0, raceWhy(plain))
+  const taken = resume('res-2-origin')
+  check('--resume takes a branch only origin has', taken.code === 0 && listed('res-2-origin') && at('res-2-origin') === there, raceWhy(taken))
+  const parted = push('res-3-parted', 'an approved design')
+  git(lockPrimary, 'branch', '-f', 'agent/res-3-parted', git(lockPrimary, ...AS, 'commit-tree', '-p', 'origin/main', '-m', 'another line of work', 'origin/main^{tree}').trim())
+  const partedLocal = at('res-3-parted')
+  const refusedParted = resume('res-3-parted')
+  check(
+    '--resume refuses one that has parted from origin, removes the worktree it made and keeps both branches',
+    refusedParted.code !== 0 && refusedParted.stderr.includes('each hold commits the other lacks') && !listed('res-3-parted') && at('res-3-parted') === partedLocal &&
+      git(lockPrimary, 'rev-parse', 'origin/agent/res-3-parted').trim() === parted,
+    raceWhy(refusedParted),
+  )
+  const none = resume('res-4-none')
+  check('--resume with no such branch refuses', none.code !== 0 && none.stderr.includes('there is no agent/res-4-none to resume'), raceWhy(none))
+}
+
 // A run that fails after the add: the base moves on to a template the renderer refuses.
 writeFileSync(lockTemplate, 'a placeholder the renderer does not supply: {{NOT_SUPPLIED}}\n')
 git(lockPrimary, ...AS, 'commit', '-qam', 'a template the renderer refuses')
@@ -1240,6 +1281,126 @@ check(
   worked.code === 1 && worked.stderr.includes('exists and holds 1 commit(s)') && git(nativePrimary, 'rev-parse', 'agent/demo-9-work').trim() === side,
   setupWhy(worked),
 )
+{
+  // A story's branch: its specification is on it, and the worktree it was written in is gone.
+  const storyWork = (name, file, { push = true } = {}) => {
+    const dir = claudeWorktree(name)
+    setUp(dir)
+    writeFileSync(join(dir, file), 'approved\n')
+    git(dir, 'add', file)
+    git(dir, ...AS, 'commit', '-qm', `write ${file}`)
+    if (push) git(dir, 'push', '-q', 'origin', `agent/${name}`)
+    return dir
+  }
+  const dropWorktree = (dir) => git(nativePrimary, 'worktree', 'remove', '--force', dir)
+  const designed = storyWork('demo-10-story', 'spec.md')
+  const held = claudeWorktree('agent-0a10')
+  const stillHeld = setUp(held, ['--resume', 'demo-10-story'])
+  check(
+    '--resume refuses a branch another worktree has, names that worktree, and changes nothing here',
+    stillHeld.code === 1 && stillHeld.stderr.includes('is checked out in ') && stillHeld.stderr.includes('demo-10-story. Check') && branchOf(held) === 'worktree-agent-0a10',
+    setupWhy(stillHeld),
+  )
+  dropWorktree(designed)
+  const configWas = readFileSync(join(nativePrimary, '.git', 'config'), 'utf8')
+  const resumed = setUp(held, ['--resume', 'demo-10-story'])
+  check(
+    'once that worktree is removed, it takes the branch over, with its files and a briefing, and drops its own',
+    resumed.code === 0 && branchOf(held) === 'agent/demo-10-story' && existsSync(join(held, 'spec.md')) && !hasBranch('worktree-agent-0a10') &&
+      readFileSync(join(held, '.worktree', 'CONTEXT.md'), 'utf8').includes('agent/demo-10-story'),
+    setupWhy(resumed),
+  )
+  check('and writes nothing to the shared config', readFileSync(join(nativePrimary, '.git', 'config'), 'utf8') === configWas)
+  const resumedAgain = setUp(held, ['--resume', 'demo-10-story'])
+  check('run again, --resume changes nothing', resumedAgain.code === 0 && branchOf(held) === 'agent/demo-10-story', setupWhy(resumedAgain))
+
+  dropWorktree(storyWork('demo-11-remote', 'spec.md'))
+  git(nativePrimary, 'branch', '-D', 'agent/demo-11-remote')
+  const fromOrigin = claudeWorktree('agent-0a11')
+  const pulled = setUp(fromOrigin, ['--resume', 'demo-11-remote'])
+  check(
+    'a branch only origin has is taken from there',
+    pulled.code === 0 && branchOf(fromOrigin) === 'agent/demo-11-remote' && existsSync(join(fromOrigin, 'spec.md')),
+    setupWhy(pulled),
+  )
+
+  const ahead = storyWork('demo-12-ahead', 'spec.md')
+  const aheadBase = git(ahead, 'rev-parse', 'HEAD').trim()
+  git(ahead, ...AS, 'commit', '-q', '--allow-empty', '-m', 'pushed from elsewhere')
+  const aheadTip = git(ahead, 'rev-parse', 'HEAD').trim()
+  git(ahead, 'push', '-q', 'origin', 'agent/demo-12-ahead')
+  dropWorktree(ahead)
+  git(nativePrimary, 'update-ref', 'refs/heads/agent/demo-12-ahead', aheadBase)
+  const forwarded = claudeWorktree('agent-0a12')
+  const caughtUpStory = setUp(forwarded, ['--resume', 'demo-12-ahead'])
+  check('one that trails origin is brought up to it', caughtUpStory.code === 0 && git(forwarded, 'rev-parse', 'HEAD').trim() === aheadTip, setupWhy(caughtUpStory))
+
+  const second20 = claudeWorktree('demo-11-again')
+  git(nativePrimary, 'push', '-q', 'origin', 'agent/demo-11-remote:refs/heads/agent/demo-11-again')
+  const overOrigin = setUp(second20)
+  check(
+    'without --resume, a branch only origin has is refused, not cut again from the trunk',
+    overOrigin.code === 1 && overOrigin.stderr.includes('origin holds agent/demo-11-again') && !hasBranch('agent/demo-11-again'),
+    setupWhy(overOrigin),
+  )
+  git(nativePrimary, 'push', '-q', 'origin', '--delete', 'agent/demo-11-again')
+  git(nativePrimary, 'update-ref', 'refs/remotes/origin/agent/demo-11-again', 'agent/demo-11-remote')
+  const mergedAway = setUp(second20)
+  check('an old copy of a branch origin no longer has refuses nothing', mergedAway.code === 0 && branchOf(second20) === 'agent/demo-11-again', setupWhy(mergedAway))
+
+  const rebased = storyWork('demo-13-rebased', 'spec.md')
+  git(rebased, ...AS, 'commit', '-q', '--amend', '-m', 'the same work, rebased and not pushed')
+  const rebasedTip = git(rebased, 'rev-parse', 'HEAD').trim()
+  dropWorktree(rebased)
+  const kept = claudeWorktree('agent-0a13')
+  const keptLocal = setUp(kept, ['--resume', 'demo-13-rebased'])
+  check(
+    'one that has parted from origin is refused, with both sides and the worktree as they were',
+    keptLocal.code === 1 && keptLocal.stderr.includes('each hold commits the other lacks') && branchOf(kept) === 'worktree-agent-0a13' &&
+      git(nativePrimary, 'rev-parse', 'agent/demo-13-rebased').trim() === rebasedTip,
+    setupWhy(keptLocal),
+  )
+
+  const nothing = claudeWorktree('agent-0a14')
+  const noBranch = setUp(nothing, ['--resume', 'demo-14-none'])
+  check(
+    '--resume with no such branch refuses, and leaves the worktree as it was',
+    noBranch.code === 1 && noBranch.stderr.includes('there is no agent/demo-14-none to resume') && branchOf(nothing) === 'worktree-agent-0a14',
+    setupWhy(noBranch),
+  )
+  writeFileSync(join(nothing, 'later.txt'), 'edited\n')
+  const dirty = setUp(nothing, ['--resume', 'demo-13-rebased'])
+  check('--resume refuses a worktree with uncommitted changes', dirty.code === 1 && dirty.stderr.includes('holds uncommitted changes'), setupWhy(dirty))
+  const nameless = setUp(claudeWorktree('demo-15-nameless'), ['--resume'])
+  check('--resume with no name refuses', nameless.code === 1 && nameless.stderr.includes('--resume needs the name'), setupWhy(nameless))
+  check(
+    'the guard on a worktree not set up lets --resume through, and nothing chained to it',
+    guardFrom(nothing, { command: 'node scripts/setup-worktree.mjs --resume demo-13-rebased', hook: PROVISION_GUARD }).code === 0 &&
+      guardFrom(nothing, { command: 'node scripts/setup-worktree.mjs --resume demo-13-rebased && ls', hook: PROVISION_GUARD }).code !== 0,
+  )
+
+  dropWorktree(storyWork('demo-17-local', 'spec.md', { push: false }))
+  const unpushed = setUp(claudeWorktree('agent-0a17'), ['--resume', 'demo-17-local'])
+  check('one origin does not have is taken over, with a warning that it may have merged', unpushed.code === 0 && unpushed.stderr.includes('or its pull request has merged'), setupWhy(unpushed))
+  git(nativePrimary, 'branch', '--no-track', 'agent/demo-18-read', side)
+  git(nativePrimary, 'switch', '-q', 'agent/demo-18-read')
+  const operators = setUp(claudeWorktree('agent-0a18'), ['--resume', 'demo-18-read'])
+  git(nativePrimary, 'switch', '-q', 'main')
+  check('one the primary checkout has is refused, and the message does not say to remove that checkout', operators.code === 1 && operators.stderr.includes('switches that checkout to main') && !operators.stderr.includes('remove that worktree'), setupWhy(operators))
+
+  // The branch of the worktree git lists last: its line ends the output, where a search for it with a
+  // newline after it found nothing, and the empty branch of a live worktree was replaced under it.
+  const lastListed = claudeWorktree('zz-last')
+  setUp(lastListed)
+  const second = claudeWorktree('demo-16-second')
+  const taken = setUp(second, ['zz-last'])
+  check(
+    'an empty branch another worktree has checked out is not replaced, wherever git lists that worktree',
+    taken.code === 1 && taken.stderr.includes('checked out in another worktree') && branchOf(lastListed) === 'agent/zz-last' && hasBranch('agent/zz-last'),
+    setupWhy(taken),
+  )
+}
+
 const inPrimary = setUp(nativePrimary)
 check('in the primary checkout it refuses', inPrimary.code === 1 && inPrimary.stderr.includes('this is the primary checkout'), setupWhy(inPrimary))
 
