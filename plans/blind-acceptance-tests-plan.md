@@ -2,9 +2,9 @@
 
 **Written:** 2026-12-24
 
-**Status:** Proposed. The operator has three questions to answer, in § Questions for the operator. Nothing is built.
+**Status:** Proposed. The operator answered three questions and asked for a sandbox for each agent on 2026-12-24. One question is open, in § Question for the operator. Nothing is built.
 
-**This is step 3 of the order in `docs/adr/0013-a-design-is-approved-per-story.md`.** One agent writes a story's acceptance tests from its approved specification while another builds the story, and neither sees the other's work. Where this plan and that record disagree, the record wins.
+**This is step 3 of the order in `docs/adr/0013-a-design-is-approved-per-story.md`.** One agent writes a story's acceptance tests from its approved specification while another builds the story, and neither can read the other's work. Where this plan and that record disagree, the record wins.
 
 It does not add risk tiers or let a change merge unread (step 4).
 
@@ -16,15 +16,54 @@ It will not save much time. In the two trial sweeps of 2026-12-24, an implemente
 
 "Acceptance tests" here means every automated test in the story's `## Test plan`. The implementer still writes the unit tests.
 
+## The operator's answers
+
+Given on 2026-12-24:
+
+1. **What the implementer sees when a test fails:** only the criterion and the results. The other option was the test itself, which invites code fitted to that test's values. The cost is that an implementer cannot reproduce a failure that lies in how the test and the code meet.
+2. **When the operator approves the tests:** in the review of the finished pull request, which lists the tests first. The cost is that a wrong test can be found after the code was changed to satisfy it.
+3. **Which stories get a blind test writer:** every story whose test plan has an automated test.
+4. **What keeps the agents blind:** a mechanism, not a prompt. The operator expects each agent to need a sandbox of its own.
+
+## Why a worktree is not enough
+
+Every worktree of a repository shares one store of commits. In a test, an agent's worktree read the other's files, listed them, and read its commits from its own store (E2). Claude Code stops an agent from writing outside its worktree, but not from reading there. Its own sandbox covers shell commands and not its Read tool, and its documentation says that sandbox is not a security boundary (E3).
+
+So three things have to be separate for each agent: its process, its clone, and what the operating system lets it read.
+
+## The sandbox
+
+Each agent is a process of its own, in a container of its own:
+
+- **Its clone is in a Docker volume that no other container mounts.** The clone holds the story's branch at the contract commit, and `origin/main` to compare with. It has no remote.
+- **It gets nothing else from the host.** No other clone, session history, GitHub App key or Tracker is mounted. The network stays open, because the agent has to reach its model.
+- **The image is the Target's own,** from `.devcontainer/Dockerfile`. It already holds the toolchain and Claude Code.
+- **It keeps its volume and its history until the story merges,** so that a later round goes on in the same conversation.
+
+A new script, `scripts/blind-agents.mjs`, is the only way in and out:
+
+| Command | What it does |
+|---|---|
+| `start <story id>` | Makes both sandboxes, proves they are separate, and launches both agents |
+| `wait <story id>` | Waits for them, and prints each one's status |
+| `collect <story id>` | Brings each agent's new commits and its report into the story's worktree, through a Git bundle |
+| `send <story id> <agent> <file>` | Gives one agent a message, and lets it go on |
+| `remove <story id>` | Deletes both sandboxes |
+
+`start` plants a random word in each volume and searches for it from the other container. It launches nobody if it finds one, or if the search cannot run.
+
 ## The flow after this step
 
 1. `specify` gets the design approved, then commits the contract files, as it does today. That commit is the **contract commit**.
-2. The session launches two agents at once. The `implementer` works on the story's branch. The new `test-writer` works on a branch of its own that starts from the contract commit.
-3. The `test-writer` writes the planned tests, lists them in `protectedTestsFile`, and shows that each one fails against the contract alone. A test that passes with no code behind it proves nothing.
-4. The `implementer` builds the story with unit tests, and reports.
-5. When both are done, the session cherry-picks the tests onto the story's branch and runs them. The result of this first run goes into the pull request's body.
+2. The session runs `start`. The brief holds the issue's text, because a sandbox has no Tracker.
+3. The new `test-writer` agent writes the planned tests, lists them in `protectedTestsFile`, and shows that each one fails against the contract alone. A test that passes with no code behind it proves nothing.
+4. The `implementer` builds the story with unit tests.
+5. Once both are done, the session runs `collect`, and then the tests, in the story's worktree. The result of this first run goes into the pull request's body.
 6. The session decides what each failure means, as the next section says.
-7. `spec-reviewer` reads the whole change, and the pull request leaves draft.
+7. When every test passes, the session rebases, runs the gates, and pushes. Until then the tests are on no branch that GitHub has.
+8. `spec-reviewer` reads the whole change, and the pull request leaves draft. A gap goes back to the agent that owns the file, in words.
+
+The session files the follow-ups that a report names, because the agents cannot reach the Tracker.
 
 ## When a test fails
 
@@ -32,108 +71,106 @@ The session decides, because it wrote neither the test nor the code. It reads th
 
 | What it finds | What happens |
 |---|---|
-| The code breaks the criterion | The `implementer` fixes it |
-| The test asks for something that no criterion or contract says | The `test-writer` corrects it, still blind, in a commit that says why |
+| The code breaks the criterion | It sends the `implementer` the criterion's id, the input, the expected result and the actual one. It sends no test code, path or stack trace |
+| The test asks for something that no criterion or contract says | It tells the `test-writer` which words of the specification the test goes beyond. It sends none of the code |
 | The criterion or the contract can be read both ways | The operator decides. The specification changes and gets a new review |
 
-The third row matters most. Two agents who disagree may both have read the text fairly, so the session must not pick a winner itself. `rootCauseMaxFixes` bounds the fixes to one failure, as it does today.
+The third row matters most. Two agents who disagree may both have read the text fairly, so the session must not pick a winner itself.
+
+`rootCauseMaxFixes` bounds the fixes to one failure. At the bound the operator decides, and may let the implementer see the test. That is the way out when the failure cannot be explained in words.
 
 ## Calls this plan makes
 
 1. **The contract must also say how a test takes hold of the code.** Step 2 already commits the signatures before either agent starts. The specification must also say how a test starts the entry point, how it replaces each stubbed dependency, and how it finds the result, such as the role and name of a button. Without that, each agent guesses. It loses on a small story, where the section grows for little.
 2. **The contract commit must let a test run and fail.** In a new codebase that means the manifest and the test runner go into it, because both agents need them. It loses because the session then writes more of the first story itself.
-3. **The test branch is `agent/<story id>-tests`, and it is never pushed.** The delivery hook reads the story's id from that name, so the approval covers it. CI would refuse it, because the approving review is on another branch's pull request. It loses when the work moves to another machine: the tests are written again.
-4. **A story leaves the session's worktree while it is built.** For a story, `work` launches both agents from the primary checkout, as a sweep does. The two trial sweeps proved that route for the implementer. Claude Code's documentation does not say whether a session inside a worktree can launch an agent into a new one (E3).
-5. **A prompt keeps each agent blind, not a hook.** Claude Code stops an agent from writing outside its worktree, but not from reading there (E3). Each prompt says to read no other branch or worktree. It loses when an agent looks anyway. The trials check their transcripts for that. If one looks, a hook can refuse, because the hook is told which agent is calling.
-6. **A story of a feature approved whole keeps today's way.** It has no contract commit to start from, so its implementer writes the tests. The defect, small change and harness tracks do not change either.
-7. **In a sweep, one lane is one story with two agents.** `fanOutMaxLanes` stays at 4 stories, so up to eight agents run at once. Counting agents instead would cut a sweep to two stories. It loses on a small machine, or where spend matters more than time.
+3. **The agents run their tests, and the session runs all the gates.** The Tracker's gate fails in a clone with no Tracker (E2). It loses when an agent breaks another gate, because that shows only after `collect`.
+4. **The clone is in a volume, not in a folder of the host.** On macOS, a folder deleted and made again at the same path showed a container only some of its files (E2). A volume also leaves no copy on the host for another session to read. It loses for a person who wants to look inside, who needs a container to do it.
+5. **The sandbox runs Claude Code, whichever CLI the session uses.** The image holds no other. An operator with no Claude account keeps today's way.
+6. **Each agent signs in with what the session's environment holds,** either `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN`, which `claude setup-token` makes for a subscription. The agent can read it. It loses when either leaks: the key spends money, and the token lasts a year.
+7. **With no Docker running, a story stops and asks for it.** Going on without the sandbox would drop the blindness silently.
+8. **A story of a feature approved whole keeps today's way.** It has no contract commit to start from, so its implementer writes the tests. The defect, small change and harness tracks do not change either.
 
-## Questions for the operator
+## Question for the operator
 
-### 1. What does the implementer see when a test fails?
-
-| Option | Where it does worse |
-|---|---|
-| **A. The test itself**, once the session has decided that the code is wrong (recommended) | The implementer can fit the code to the values in the test. The test goes green and the criterion is still broken for other values |
-| **B. Only the criterion, the input and the two results**, in the session's words | When the fault is in how the test and the code meet, the implementer cannot reproduce it and spends its fixes guessing. The tests must also stay off its branch, so no push can run them until all pass |
-
-I recommend A because the second reading has already happened by then: both agents finished blind. The reviewer would look for code that names a test's own values.
-
-### 2. When do you approve the tests?
-
-`0013` says a person approves them. You already approve the test plan with the design.
+**Which boundary should the sandbox use?**
 
 | Option | Where it does worse |
 |---|---|
-| **A. In the review of the finished pull request**, which lists the tests first (recommended) | You find a wrong test after the code was changed to satisfy it, so both are done again |
-| **B. In a review of their own**, before they meet the code | Every story waits for you a third time. One Target's epic had 19 stories, so that is 19 more reviews |
+| **A. A container for each agent** (recommended) | Docker must run on every machine that works a story. The machine these tests ran on gives Docker 2 processors and 6 GB of memory, so a sweep of four stories, with eight containers, would overload it. A session inside the dev container cannot start one, and needs the second form in pull request 4 |
+| **B. A sandbox around each process,** from macOS or Linux itself, such as Anthropic's `sandbox-runtime` | It blocks what its rules list, so a path nobody thought of stays readable, such as another agent's session history. That tool is a beta preview, and what it uses on Linux was refused inside the dev container |
 
-Step 4 may reopen this. A low-risk change that nobody reads would also have tests that nobody approved.
+I recommend A because a container can read only what is mounted. Nobody has to list what is forbidden.
 
-### 3. Which stories get a blind test writer?
-
-| Option | Where it does worse |
-|---|---|
-| **A. Every story whose test plan has an automated test** (recommended) | A one-function story pays for a second agent that finds nothing |
-| **B. Only the stories you mark in Refine** | You must guess which criteria will be misread, before the design exists. A misread criterion in an unmarked story passes its own tests |
-
-I recommend A until the trials show what it costs. Step 4 needs tests written independently on exactly the stories a person will not read.
-
-## Two pull requests
+## Four pull requests
 
 Each one leaves the Template working.
 
-### 1. One story
+| Pull request | What it holds |
+|---|---|
+| 1. The sandbox | `scripts/blind-agents.mjs` and its selftest, the limit on sandboxes at once in `policy/agent-workflows.json`, a doctor check for Docker and a sign-in, and `INSTALL.md`. No skill uses it yet |
+| 2. One story | The files below |
+| 3. Sweeps | `fan-out-work` § 5 and § 6 use the script for stories. A story waits when the limit is reached |
+| 4. The dev container | The same script, with a Unix user for each agent in place of a container. Until then, a story worked inside the dev container keeps today's way, and its pull request says so |
 
-| File under `template/` | Change |
+Pull request 2 changes these files under `template/`:
+
+| File | Change |
 |---|---|
 | `.harness/agents/test-writer.md` | New |
-| `.harness/agents/implementer.md` | Writes no acceptance test when the brief says a `test-writer` does, and reads no other branch |
-| `.harness/agents/spec-reviewer.md` | Checks that each test asserts its criterion and no more, that no commit of the implementer's changes one, and that no code names a test's values |
+| `.harness/agents/implementer.md` | For a story in a sandbox, it writes no acceptance test, runs no rebase, and puts follow-ups in its report |
+| `.harness/agents/spec-reviewer.md` | Checks that each test asserts its criterion and no more, and that no commit of the implementer's changes one |
 | `.harness/skills/specify/SKILL.md` | § 4 and § 9 gain calls 1 and 2 |
-| `.harness/skills/work/SKILL.md` | § 3 ignores the `-tests` branch when it looks for a story already started. § 4 launches both agents. § 5 joins the tests and decides each failure |
-| `tools/integrations/*.mjs` and the selftest | How each CLI gives the `test-writer` its worktree |
+| `.harness/skills/work/SKILL.md` | § 4 runs the script for a story. § 5 collects, runs the tests and decides each failure |
 | `.harness/agents/README.md`, `AGENTS.md`, `policy/prompt-budgets.json` | The new agent and its budget |
 
-The root `README.md` changes too, and so do the `work` and `specify` cases of the Skill evaluations. Between the two pull requests, a sweep's implementers go on writing their own tests.
+The root `README.md` changes too, and so do the `work` and `specify` cases of the Skill evaluations.
 
-### 2. Sweeps
+## What can still leak
 
-`fan-out-work` § 5 launches two agents for each story, and § 6 joins their work. `fanOutMaxLanesMeans` says what a lane now costs.
+1. **The session's own words.** It has read the test when it explains a failure. The first run comes before any message, so that result is always blind.
+2. **A pushed branch of a public repository.** The network is open, so an agent could fetch it. The tests are pushed only after they pass, when both agents have finished their blind work.
+3. **In the dev container, files with ordinary rights.** One agent's user read a file the session had written (E2). The story's worktree must be closed to both users there.
 
 ## Risks
 
-1. **Blind tests are not strong tests.** In the scratch run, a comparison was wrong by one, and two reasonable tests written from the criteria both passed (E2). The mutation score still has to catch that, and today only the feature's review measures it.
+1. **Blind tests are not strong tests.** In a scratch run, a comparison was wrong by one, and two reasonable tests written from the criteria both passed (E2). The mutation score still has to catch that, and today only the feature's review measures it.
 2. **A thin contract makes false failures.** Each one costs a round between agents. If the trials show many, the contract needs more, not the agents.
 3. **The session can choose the wrong side.** It may blame the code because that needs no question to the operator. A trial with an unclear criterion tests this.
-4. **Codex, Copilot and OpenCode are untried.** A CLI that cannot run two agents at once runs the `test-writer` first.
+4. **The agents leave the app's view.** They are processes in containers, so the operator sees their status and reports, and not each step.
+5. **Product tests that need the host cannot run in a Linux container,** such as tests of a native macOS interface. Such a story keeps today's way, and its specification says so.
 
 ## Acceptance
 
-Both pull requests: `mise run gates:all` passes in `template/`, and the Template test passes without an agent credential.
+Every pull request: `mise run gates:all` passes in `template/`, and the Template test passes without an agent credential.
 
 Pull request 1, as well:
 
-- **One story from its approval to its merge.** The transcripts show both agents working at the same time, and neither reading the other's work.
+- **Neither sandbox can read the other,** by path, listing, commit or fetch. The same probe finds the word when both clones are mounted, so the probe itself works.
+- **With the separation removed from a copy of the script,** `start` refuses to launch.
+- **Two sandboxes hold a real agent each,** and a message sent after the first round reaches the same conversation.
+
+Pull request 2, as well:
+
+- **One story from its approval to its merge,** with both agents working at the same time.
 - **One story whose criterion can be read two ways.** The session takes it to the operator and does not choose.
-- **One story whose code is made wrong before the tests join.** The tests fail, and the implementer fixes the code without touching a test.
+- **One story whose code is made wrong before the tests join.** The implementer fixes it from the criterion and the results alone, and the message it got holds no test code.
 - The changed `work` and `specify` evaluations pass.
 
-Pull request 2, as well: a sweep of two stories, as in `0013` § E4, with two agents for each.
+Pull request 3, as well: a sweep of two stories, as in `0013` § E4. Pull request 4: the probes of pull request 1, between two users.
 
 The trials cost money, so each needs the operator's yes and a cap. The two earlier sweeps cost at most 2.80 and 1.86 USD.
 
 ## Evidence
 
 - **E1.** The transcripts of the two trial sweeps of 2026-12-24. The four implementers ran for 97 to 118 seconds each.
-- **E2.** A scratch Target on 2026-12-24, with no agent:
-  - `setup-worktree.mjs` refuses a worktree cut from the story's branch. One cut from the trunk is accepted, and `git merge --ff-only <story's branch>` then brings it to the contract commit. So no new option is needed.
-  - The delivery hook refused a test there before that merge, and allowed it after.
-  - Both planned tests failed against the contract alone.
-  - After the implementer rebased, `<story's branch>..<test branch>` named the design and contract commits again. `<contract commit>..<test branch>` named the tests alone, so the session must keep that commit's id.
-  - The cherry-pick then applied cleanly, and `protected-tests:check` passed.
-  - `git show` read the tests from the implementer's worktree.
-  - The code used `<` where the criterion needs `<=`. Both tests passed after they joined it.
-  - `work` § 3's search for a story's branch found the `-tests` branch too.
-- **E3.** Claude Code's documentation, read on 2026-12-24. An agent's worktree is cut from the default branch, or from the session's `HEAD` by a setting, and never from a named branch. The isolation checks cover edits, a command's directory and git, and name no limit on reading. A hook that runs inside an agent is told the agent's type.
-- **Not verified.** Whether two agents of one story keep within their bounds. What the second agent costs. Whether a session inside a worktree can launch an agent into a new one.
+- **E2.** Tests on 2026-12-24 on macOS, with no agent. The containers used the Template test's image, which is built from the Template's own Dockerfile:
+  - Between two worktrees, a probe read the other's file, its folder, and its commit in three ways, one of them from its own store. Between two clones with no boundary, it still read the file, the folder and the commit.
+  - With a container for each clone, the probe read nothing in either direction, and a search of the whole container found no trace of the other's work.
+  - With one container and a Unix user for each clone, it read nothing in either direction, and the agents' users could not become root. One of them did read a file the session had written with ordinary rights.
+  - macOS's `sandbox-exec` also stopped the probe between two clones. `bwrap`, which `sandbox-runtime` uses on Linux, was refused inside the container.
+  - In a scratch Target's clone with no remote, all 27 gates passed in one run. In another, in a container with no Tracker, the Tracker's gate failed and no other did.
+  - Two containers side by side each installed their packages in 8 seconds and ran the gates in 70.
+  - A folder made again at the same path missed files in two of three tries. A volume, filled and emptied through a Git bundle, returned its commit.
+  - A test written against the contract alone failed, as it should. Code that used `<` where the criterion needs `<=` passed both planned tests.
+- **E3.** Claude Code's documentation and the `sandbox-runtime` README, read on 2026-12-24. Subagents share their session's sandbox. The documentation says to use a container or a virtual machine for a boundary. A headless run can be resumed with a new message by its session id.
+- **Not verified.** Whether a headless agent resumes from a volume in a new container. How many sandboxes a machine can hold at once. What the second agent costs. Whether a subscription's token works in the container.
