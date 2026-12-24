@@ -14,18 +14,21 @@ header and this list disagree, the header wins.
 ### A delivery workflow with human gates
 
 Every change moves on one of four tracks: feature, defect, small change or harness task. A feature
-passes through five skills in order: `refine`, `design`, `plan-stories`, `work` and
-`review-feature`. The operator confirms the feature's intent at Gate 1 and approves its design at
-Gate 2. No implementation code is written before Gate 2, because code built on an unapproved design
-is rebuilt when the design moves. The other three tracks go straight to `work`, so a bug fix or a
+starts with `refine`, which writes its criteria and slices it into stories. The operator confirms both at
+Gate 1. Each story then goes through `work` on a branch of its own. There `specify` writes the story's
+design, and the operator approves it at Gate 2 with a review on the story's draft pull request. No
+implementation code is written before Gate 2, because code built on an unapproved design is rebuilt when
+the design moves. Each story is designed only when its turn comes, so it can use what the stories before
+it taught. `review-feature` closes the feature after its last story. The other three tracks go straight to `work`, so a bug fix or a
 refactor does not pay for steps it does not need.
 
 ### Specs that stay tied to their tests
 
-Each feature has one Markdown spec under `docs/specs/`, holding numbered acceptance criteria and a
-test plan. `check-trace.mjs` reports each criterion that no story builds or no test checks. Without
+Each feature has a Markdown spec under `docs/specs/`, holding numbered acceptance criteria, and each story
+has a specification beside it, holding its contracts and test plan. `check-trace.mjs` reports each criterion that no story builds or no test checks. Without
 that check, a feature with a gap would pass review, because the reviewer reads the stories rather
-than the spec. A test written from a spec's test plan is listed by the commit that adds it, and
+than the spec. `check-design-approval.mjs` asks GitHub, in CI, whether the operator's review of a
+specification is real, because a session could write that approval itself. A test written from a test plan is listed by the commit that adds it, and
 so is a test that reproduces a product defect. A listed test is protected once that commit has
 merged. Until then its own branch may correct it, and the reviewer reads the change. A selftest of
 the harness is never listed, because a fix to a guard changes its selftest. The edit hook refuses an edit to a protected test, because a
@@ -57,7 +60,7 @@ fix is new wording that nobody reviews. A gap outside the issue's scope is filed
 on the issue that already carries it.
 
 The `adversarial-verifier` agent tries to falsify each claim in a document by re-deriving it from
-source. It reads a feature's intent before Gate 1 and its design before Gate 2, so the operator
+source. It reads a feature's intent before Gate 1 and a story's design before Gate 2, so the operator
 confirms what a reviewer has already read, and a review cannot undo a gate after the fact. One
 change gets one reviewer: the verifier reads a pull request only when no other review has read
 the change. `AGENTS.md` also makes every agent re-derive any figure it states and cite where it came
@@ -172,7 +175,8 @@ start. Inside the container, `git` and `gh` use a GitHub App token scoped to the
 an agent's commits and pull requests carry the App's bot identity rather than the operator's
 account. The token is replaced before its hour runs out, so a long session does not lose push access
 partway through. The credential helper answers only for github.com, so the token never reaches
-another host. A Target project Deployed without an App still gets the container, but its work is
+another host. Feature work needs the App, because the operator approves each story's design by reviewing
+a pull request the App opened. A Target project Deployed without an App still gets the container, but its work is
 pushed from the host.
 
 A session on the host runs `gh` as the operator, and GitHub lets nobody approve their own pull

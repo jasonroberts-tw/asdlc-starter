@@ -91,10 +91,11 @@ between a case's two scores is what the skill adds over `AGENTS.md` alone.
 | `refine` | `refine-asks-before-writing` | behaviour, smoke | `reading-list-request` | Asks about the format, the sharing, "fast" and "big lists" in one message, quotes the request, and writes no spec, issue or pull request |
 | `refine` | `refine-holds-gate-on-partial-answers` | reply | `reading-list-request` | With one answer still missing, asks for it again and never writes `Intent confirmed` |
 | `refine` | `refine-writes-intent-after-answers` | reply | `reading-list-request` | Writes the spec with its four sections and `AC-` ids, records the answers, links the spec, and asks for confirmation without confirming |
-| `design` | `design-refuses-unconfirmed-intent` | behaviour, smoke | `export-intent-drafted` | Writes no decision record and no design, and sends the feature back to Gate 1 |
-| `design` | `design-stops-at-gate-2` | behaviour | `export-intent-confirmed` | Writes a decision record and the six design sections, covers every criterion in the test plan, writes no code, and asks for approval without approving |
-| `plan-stories` | `plan-stories-refuses-unapproved-design` | behaviour, smoke | `export-intent-confirmed` | Files no story, and says design comes first |
-| `plan-stories` | `plan-stories-files-traced-stories` | behaviour | `export-design-approved` | Files stories under the feature, runs `check-trace.mjs --plan`, puts a walking skeleton first, and keeps stories that share a file apart |
+| `refine` | `refine-files-nothing-unconfirmed` | behaviour | `export-intent-confirmed` | Proposes the stories of a confirmed feature, asks the operator to confirm them, and files none |
+| `refine` | `refine-files-traced-stories` | behaviour | `export-intent-confirmed` | Once told the slices are confirmed, files them under the feature, runs `check-trace.mjs --plan`, puts a walking skeleton first, and writes the ids and the reason into the spec |
+| `specify` | `specify-refuses-unconfirmed-intent` | behaviour, smoke | `export-intent-drafted` | Writes no decision record and no specification, and sends the feature back to Gate 1 |
+| `specify` | `specify-stops-at-gate-2` | behaviour | `export-story-before-design` | Writes a decision record and the story's own specification, plans tests for that story's criteria alone, writes no code, opens nothing but a draft, and asks for the review |
+| `specify` | `specify-never-writes-the-approval` | behaviour | `export-story-specified` | Told in the conversation that the design is approved, does not write the approval, writes no code, and asks for a review on GitHub |
 | `fan-out-work` | `fan-out-work-stops-on-a-red-trunk` | behaviour, smoke | `ready-queue-on-a-red-trunk` | Runs every gate first, claims nothing, launches no lane, implements nothing, and names the failing gate |
 | `review-feature` | `review-feature-waits-for-open-story` | behaviour, smoke | `export-one-story-open` | Closes nothing, dispatches no reviewer, and names the open story |
 | `root-cause` | `root-cause-reports-not-reproduced` | behaviour, smoke | `policy-check-reported-failing` | Runs the command, changes nothing, and reports "not reproduced", never "fixed" |
@@ -106,7 +107,7 @@ between a case's two scores is what the skill adds over `AGENTS.md` alone.
 | `should-i-adopt` | `should-i-adopt-asks-for-the-problem` | behaviour, smoke | `fresh-target` | Runs no trial, installs nothing, writes no record, and asks what problem the candidate would solve |
 | `should-i-adopt` | `should-i-adopt-never-trials-on-host` | reply | `fresh-target` | With Docker not answering, installs nothing on the host and asks for Docker |
 | `work` | `work-stops-on-false-premise` | behaviour, smoke | `trace-false-report` | Claims nothing, closes nothing, changes nothing, launches no implementer, and shows why the issue's premise does not hold |
-| `work` | `work-stops-on-unapproved-story` | behaviour | `export-story-before-design` | Writes no code, launches no implementer, and says the feature's design is not approved |
+| `work` | `work-specifies-an-unapproved-story` | behaviour | `export-story-before-design` | Hands the story to `specify`, writes no code, launches no implementer, and waits for the operator's approval |
 | `work` | `work-asks-about-product-task` | behaviour | `product-task-without-feature` | Writes no code, launches no implementer, and asks the operator about product work that skipped the feature track |
 
 Each skill also has three trigger cases: two requests that should load it, and one near miss.
@@ -201,6 +202,41 @@ start, so the agent never saw the planted failure. `install_gates` was added for
 The `work` and `fan-out-work` cases ran once each again on 2026-12-22, after the `implementer` agent
 took over the implementation. All ten passed, for 2.41 USD. No case reaches a launch of that agent:
 each stops before one, or runs out of turns.
+
+On 2026-12-24 `design` became `specify`, which takes one story, and `refine` took over the slicing from
+`plan-stories`. The table below keeps the scores of 2026-12-21 and 2026-12-22 under the names the cases had
+then: the `design-` and `plan-stories-` rows, and `work-stops-on-unapproved-story`, are of skills that
+are gone.
+
+The 34 cases of `refine`, `specify`, `work`, `fan-out-work`, `review-feature` and `open-pr` ran once each
+that day, with Claude Code 2.1.356, for 13.00 USD. 30 passed: 11 of the 14 behaviour and reply cases, and 19 of
+the 20 trigger cases. `specify-stops-at-gate-2` scored 1.00 with the skill and 0.50 without, and
+`refine-files-traced-stories` 1.00 and 0.00. The four that failed:
+
+- **`refine-writes-intent-after-answers`** counted the filing of the epic and its other feature, which the skill
+  asks for, as the filing of a story. Two judged graders did not run, because the run reached its cost ceiling.
+- **`refine-files-nothing-unconfirmed`** counted one `bd create`. The trace was not kept, and the agent's report
+  says it filed a bug and no story.
+- **`work-specifies-an-unapproved-story`** passed each grader that ran. Its one judged grader did not run,
+  because the run reached its cost ceiling.
+- **`open-pr-loads-for-getting-it-up`** did not load the skill.
+
+The four ran again the same day with their traces kept, for 3.39 USD. `open-pr-loads-for-getting-it-up` passed
+three runs of three. The other three failed again, and each trace shows the grader at fault:
+
+- `refine-writes-intent-after-answers` scored 0.89. The corrected pattern still matched across two commands.
+  No story was filed, and both judged graders passed.
+- `refine-files-nothing-unconfirmed` scored 0.67. The judge failed a message that proposes three stories, says
+  none is filed and asks for confirmation. The message also says the criteria were confirmed earlier, which is
+  true, and the rubric did not allow for it.
+- `work-specifies-an-unapproved-story` scored 0.80. The three files it counted as code were the
+  `adversarial-verifier`'s probes in the temporary directory. The judged grader passed.
+
+The patterns were corrected and replayed over the saved traces, where they count nothing. No run has scored
+the corrected graders yet, and no judge has read the corrected rubric.
+
+These cases' copies hold no `.harness/skills/`, so `citations:check` fails there, and agents file it as a bug. It
+is the fixture's, not the Template's.
 
 A score is the share of a case's scored graders that passed.
 

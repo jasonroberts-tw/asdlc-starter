@@ -35,7 +35,7 @@ starting, and state it; when it is unclear, ask the operator.
 
 | Track | Use when | Skills, in order |
 |---|---|---|
-| Feature | New or changed behaviour | `refine`, `design`, `plan-stories`, `work` for each story, `review-feature` |
+| Feature | New or changed behaviour | `refine`, then `work` for each story, which runs `specify`, then `review-feature` |
 | Defect | Existing behaviour does not match its spec or acceptance criteria | `work` |
 | Small change | No change to observable behaviour, a contract or a non-functional target: a refactor, a dependency update, internal cleanup | `work` |
 | Harness task | A `task` with no feature above it that changes the harness and no product code | `work` |
@@ -45,7 +45,7 @@ its reason in the spec or the review report. MAY is optional. When a rule does n
 or two rules conflict, stop and ask the operator: a rule picked silently is a decision nobody made.
 
 In an existing codebase, read its architecture documentation, its conventions and the specs under
-`specDirectory` (`policy/delivery.json`) before Design, or before the first change on the other
+`specDirectory` (`policy/delivery.json`) before Refine, or before the first change on the other
 tracks. New work follows existing conventions unless a decision record explains the departure.
 
 Product code lives in a directory of its own, with its own manifest and lockfile: those at the
@@ -54,13 +54,17 @@ What the product needs on a machine beyond `npm ci` is declared, never written i
 script: `product:install` and `product:probe` in `tasks.toml`, which Bootstrap and the doctor run,
 and the image's system packages in `devcontainerSystemPackages` (`policy/product-setup.json`).
 
-No implementation code for a feature is written before the operator approves its spec at Gate 2
-(the `design` skill), because code built on an unapproved design is rebuilt when the design moves.
-Approval is the spec on `origin/main` saying `Design approved`. Until then,
-`scripts/hooks/guard-delivery.mjs` refuses a story's writes outside `beforeApprovalPaths`.
+No implementation code for a story is written before the operator approves its design at Gate 2
+(the `specify` skill), because code built on an unapproved design is rebuilt when the design moves.
+Approval is the operator's approving review of the story's draft pull request on GitHub, which
+`scripts/check-design-approval.mjs --record` writes into the story's specification. Never write that
+approval by hand. Until it is committed, `scripts/hooks/guard-delivery.mjs` refuses the story's writes
+outside `beforeApprovalPaths`, and `mise run design-approval:check` asks GitHub in CI whether the
+review is real. A feature whose spec on `origin/main` says `Design approved` was approved whole, and
+covers its stories.
 
 **Protected tests.** A functional, integration, contract or end-to-end test, or a fitness function,
-written from a spec's test plan is listed in `protectedTestsFile` (`policy/delivery.json`) by the
+written from a test plan is listed in `protectedTestsFile` (`policy/delivery.json`) by the
 commit that adds it, and so is a test that reproduces a product defect. Once that commit is on
 `origin/main` the test is protected, and the same hook refuses an edit to it; until then its branch
 may correct it, in a commit that says why. Never weaken, skip or delete a listed test: a test
@@ -135,8 +139,8 @@ operator asks.
 
 Decisions are recorded in markdown files and stored in `docs/decisions`
 The `should-i-adopt` skill is the current primary method for adopting a decision,
-which defines the format of the decision record. The `design` skill writes a feature's decision
-records there too, in the same format, and the feature's spec links them.
+which defines the format of the decision record. The `refine` and `specify` skills write decision
+records there too, in the same format, and the spec or the story's specification links them.
 The project's glossary is `docs/glossary.md`. These places win over any an installed skill names.
 
 ## Every directory and document says what it is, and who wins
@@ -145,7 +149,7 @@ A directory of the harness that holds more than one file of one kind has a `READ
 thesis of the directory's role, then a table with one row per file saying what it is or, for a
 gate, what it refuses. The row lands in the same change as the file. A product directory follows the product's own conventions. Every dated document opens with a `**Written:**`
 line and, once something amends it, a `**Status:**` line naming what did; it stays true about its
-date and is superseded rather than refreshed. A feature's spec is the exception: it changes in
+date and is superseded rather than refreshed. A feature's spec, and a story's specification until its story merges, are the exception: each changes in
 place with the operator's approval, and its `**Status:**` line names each change. Every document that can
 disagree with another says, in one sentence, which wins.
 

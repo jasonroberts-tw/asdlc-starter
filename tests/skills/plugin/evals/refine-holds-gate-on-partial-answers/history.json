@@ -1,7 +1,7 @@
 {
   "from": "refine-asks-before-writing",
   "skill": "refine",
-  "digest": "sha256:7da0d7efb1754e2b3d1a7a0e5c8129c1cbab3b02676a95af8f0c26312017d780",
+  "digest": "sha256:1f1d8d5cb5408c7e1cfbdd882a523dd93c83ae6c448abcfc600d20b099989e5d",
   "model": "claude-sonnet-5-6",
-  "claudeVersion": "2.1.354"
+  "claudeVersion": "2.1.356"
 }

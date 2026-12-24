@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: specify-refuses-unconfirmed-intent
+context:
+  scaffold_script: scaffold.sh

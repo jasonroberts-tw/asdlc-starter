@@ -15,7 +15,7 @@
  * spec or in a story's own specification, the file the story's `spec_id` names; a feature's criteria
  * may be covered by either. An ID on a line there that says `manual-verify` is checked by the operator,
  * not by a test. A story cites an ID anywhere in its title, description, acceptance criteria, design or
- * notes, and an enabler story has a line opening `Enabler:` (the `plan-stories` skill § 2).
+ * notes, and an enabler story has a line opening `Enabler:` (the `refine` skill § 8).
  *
  * `--plan` leaves out the test-file leg, for a run before any test exists. On a feature whose spec has
  * no `## Test plan`, it leaves the test plans out too, and says so: each story's is written later, in

@@ -10,9 +10,11 @@ A caller brings four things:
 - **the branch**, `agent/<name>`, checked out in the session's worktree;
 - **the issues it carries**, by id, or none;
 - **the body**, in a file under `.scratch/`, holding what the caller says it holds;
-- **the review that read this change**, by its agent's name, or none.
+- **the review that read this change**, by its agent's name, or none;
+- **a draft or not**: a draft only for a design that waits for its approval (the `specify` skill § 8), or
+  when the request says draft.
 
-This skill does the rest, through step 7. What follows is the caller's.
+This skill does the rest, through step 7, or for a draft through step 4. What follows is the caller's.
 
 ## 1. The branch is ready
 
@@ -22,7 +24,7 @@ Gate and rebase it as `AGENTS.md` § The gate ladder says.
 
     gh pr list --state open --json number,headRefName,files
 
-For each one that touches a file this branch touches, test the merge:
+For each one from another branch that touches a file this branch touches, test the merge:
 
     git merge-tree --write-tree --name-only origin/<its branch> HEAD
 
@@ -61,7 +63,13 @@ On the host, in `approval` mode with an App (`githubAppId`, `policy/tool-setting
 `node scripts/gh-as-app.mjs` in place of that `gh`: the App is then the author, so the operator
 can approve it.
 
-Open it ready for review, since GitHub merges no draft: `--draft` only when the request says draft.
+Open it ready for review, since GitHub merges no draft. For a draft, add `--draft`, hand the caller its
+number and URL, and stop here. Where GitHub refuses a draft because of the repository's plan, open it
+ready, and say first in its body that it holds a design and must not merge yet.
+
+Where the branch already has a pull request, push with `--force-with-lease`, since step 1 rebased it. Then
+give it the new title and body with `gh pr edit <number>`, and take it out of draft with
+`gh pr ready <number>`, unless the caller asked for a draft.
 If the create fails, run `gh pr list --head <branch>` before retrying: a create can land after its
 client gives up.
 
@@ -87,7 +95,8 @@ bound spends without converging.
 
 Once every check passes, `reviewMode` (`policy/delivery.json`) says who reviews it:
 
-- **`approval`**: a person other than its author approves it. Never approve it from a session,
+- **`approval`**: a person other than its author approves it, at its head commit. The review that
+  approved a story's design read no code, so it is not this one. Never approve it from a session,
   and never merge it before that review.
 - **`solo`**: no such person exists, so the operator's merge is the review: tell them it is ready.
   Never merge it from a session, `--auto` included.

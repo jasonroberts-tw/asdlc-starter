@@ -8,7 +8,11 @@
  * network, and it takes the cited review on trust. The line it reads is one a session can write.
  *
  * WHAT IT READS. Each specification this branch adds or changes against `origin/main`: a Markdown
- * file under `specDirectory` with a `**Feature:**` line, which a feature's own spec does not have.
+ * file under `specDirectory` with a `**Feature:**` line, which a feature's own spec does not have. One
+ * that `origin/main` already holds as approved is read only on its own story's branch,
+ * `agent/<story id>-...`. On any other it is a record of a merged design, whose links and headings a
+ * later change may have to mend, and no pull request of that branch could carry its approval. Where that
+ * loses: a merged contract reworded on another branch passes here, and only the reader sees it.
  *
  * WHAT IT REFUSES.
  *
@@ -116,6 +120,11 @@ function check() {
     const current = git(['show', `HEAD:${path}`])
     const { feature, status, approved, review: cited } = specHeader(current)
     if (feature === null) continue
+    const story = path.slice(policy.specDirectory.length + 1, -'.md'.length)
+    if (specHeader(gitOk(git, ['cat-file', '-e', `${TRUNK}:${path}`]) ? git(['show', `${TRUNK}:${path}`]) : null).approved && !`${branch()}-`.startsWith(`agent/${story}-`)) {
+      console.log(`design-approval: merged       ${path}`)
+      continue
+    }
     read += 1
     const verdict = () => {
       if (!approved) {
@@ -351,6 +360,21 @@ if (file) {
       expect(`${name} is refused`, refused(r, reason), r)
       git('reset', '-q', '--hard', built)
     }
+
+    console.log('design-approval: once the story has merged')
+    git('update-ref', 'refs/remotes/origin/main', built)
+    git('switch', '-q', '-c', 'agent/demo-9-rename')
+    write(SPEC, spec({ ...APPROVED, body: 'toCsv(books), renamed' }))
+    write('src/csv.js', 'export const renamed = 1\n')
+    commit('mend a merged specification')
+    const mended = run()
+    expect("another branch may mend a merged specification, and GitHub is not asked", mended.status === 0 && mended.both.includes('merged       ' + SPEC) && mended.asked === '', mended)
+    git('switch', '-q', '-c', 'agent/demo-1.1-again')
+    const reopened = run()
+    expect("the story's own branch may not change it without a review", refused(reopened, 'the review is on the pull request of agent/demo-1.1-build'), reopened)
+    git('switch', '-q', BRANCH)
+    git('update-ref', 'refs/remotes/origin/main', base)
+
     symlinkSync(dirname(dirname(script)), join(scratch, 'link'), 'junction')
     writeFileSync(answers, '{}')
     const linked = run([], {}, join(scratch, 'link', 'scripts', 'check-design-approval.mjs'))

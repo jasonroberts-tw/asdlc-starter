@@ -61,3 +61,30 @@ another card switches the panel.
 
 - Given the issue panel is open, when the user clicks empty board space, the panel closes.
 - Given the issue panel is open for issue A, when the user clicks card B, the panel shows issue B.
+
+## NFR selection (excerpt)
+
+Each target that applies becomes a criterion with an ID, as AC-BD-7 and AC-BD-8 do for the first two.
+
+| NFR | Applies? | Reason | Target |
+|---|---|---|---|
+| Performance | Baseline | | Board renders 2,000 open issues in under 500 ms on the reference machine (*assumed*) |
+| Observability | Baseline | | Every failure to read a database is logged with the path and the cause |
+| Data consistency | Applies | The board must reflect changes made with bd | Changes appear on the board within 2 s (*assumed*) |
+| Durability | Applies narrowly | Only the app's own window state; the beads data isn't the app's to keep | Window state survives an app restart |
+| Security | Floor only | Local, single-user, read-only access to local files | |
+| Availability | Does not apply | Local, single-user, no hosting tier | |
+| Scalability / Elasticity | Does not apply | Single user; scale is covered by the performance target | |
+| Usability | Applies | Most criteria are interaction behaviour | The criteria are the targets |
+
+## Stories for the Board feature
+
+The codebase is new, so the first story is a walking skeleton.
+
+| Story | Criteria | Depends on |
+|---|---|---|
+| Show one database's open issues in a window, built and tested in CI | `Enabler: the walking skeleton`, AC-BD-7, AC-BD-8 | none |
+| Hide and show columns | AC-BD-1, AC-BD-2 | the first |
+| Scroll and zoom | AC-BD-3 to AC-BD-6 | the first |
+
+Two stories hold the behaviour because each can be shown to a user on its own.

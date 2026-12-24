@@ -1,4 +1,4 @@
-# The export feature with two stories, one closed and one still open.
+# The export feature, designed whole, with two stories, one closed and one still open.
 . "$SUITE/fixtures/_export/lib.sh"
 target primary
 export_feature "Design approved 2026-12-05" design

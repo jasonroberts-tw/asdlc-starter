@@ -26,7 +26,9 @@ files each will touch, not the titles:
 | Same generated file | two issues each change an input of one emitter | accept it: separate lanes, and regenerate that file after each merge |
 
 An issue whose premise you cannot verify from the checkout, or that the `work` skill § 1 would not
-start, is not dispatched; note why on the issue.
+start, is not dispatched; note why on the issue. Nor is a story whose feature's spec says `Intent
+confirmed`: its design is approved on a branch of its own, which no lane starts from. The `work` skill
+takes it alone.
 Dispatch at most `fanOutMaxLanes` lanes (`policy/agent-workflows.json`), because each lane is a
 session that spends on its own; the rest wait for the next sweep.
 
@@ -49,7 +51,7 @@ One bracket, so no second session picks up an issue between two of your claims.
 {{CLI_LANE_LAUNCH}} Brief each lane with:
 
 - its issues, in order, and the track of each;
-- the spec's path, for a story;
+- the feature's spec path, for a story;
 - what you verified of each premise, with its source;
 - its anchors, which narrow nothing the implementer does on its track;
 - its setup command, `node scripts/setup-worktree.mjs <issue id>-<slug>`, which you name for its first

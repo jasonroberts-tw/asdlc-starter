@@ -193,6 +193,12 @@ function reviewMode(root) {
  * neither rulesets nor branch protection answers both reads with 403 "Upgrade to GitHub Pro or make
  * this repository public". That is said in plain words, because the quoted error reads as a
  * passing fault, and nothing on GitHub holds a merge there.
+ *
+ * Where both halves hold and the project has an App, it also asks whether a new push dismisses an
+ * approval. The operator approves a story's design on the draft pull request that later carries its
+ * code (the `specify` skill § 8), so where approvals outlive a push, that one review lets the code
+ * merge unread. It warns and never fails: no story may be under way. No incident yet: the rule came
+ * with that approval, on 2026-12-24.
  */
 /** Origin's URL, and its `owner/repository` when it is on GitHub. */
 function githubOrigin(root) {
@@ -250,7 +256,13 @@ function trunkRules(root) {
   const contexts = [...active.filter((r) => r.type === 'required_status_checks').flatMap((r) => r.parameters.required_status_checks.map((c) => c.context)), ...(classic.required_status_checks?.contexts ?? [])]
   const approvals = [...active.filter((r) => r.type === 'pull_request').map((r) => r.parameters.required_approving_review_count), classic.required_pull_request_reviews?.required_approving_review_count]
   const missing = [!contexts.includes(check) && `the \`${check}\` check`, !solo && !approvals.some((n) => n >= 1) && 'an approving review'].filter(Boolean)
-  if (!missing.length) return result('ok')
+  if (!missing.length) {
+    const reviews = [...active.filter((r) => r.type === 'pull_request').map((r) => r.parameters.dismiss_stale_reviews_on_push), classic.required_pull_request_reviews?.dismiss_stale_reviews]
+    if (solo || !hasApp(root)) return [result('ok')]
+    const probe = `a new push dismisses an approval on a pull request into \`${TRUNK}\``
+    if (reviews.some((dismisses) => dismisses === true)) return [result('ok'), ['ok', 'github', probe]]
+    return [result('ok'), ['warn', 'github', probe, 'no rule it could read says so, so the operator\'s approval of a story\'s design would also approve the code pushed after it', `in \`${TRUNK}\`'s ruleset, under the rule that requires a pull request, select "Dismiss stale pull request approvals when new commits are pushed"`]]
+  }
   if ([rules, protection].some((r) => /Upgrade to GitHub \w+ or make this repository public/.test(r.out))) {
     return result('warn', `this repository's GitHub plan has neither rulesets nor branch protection for a private repository, so nothing on GitHub holds a pull request for ${missing.join(' or ')}`, 'make the repository public or move it to a plan with rulesets, then add the ruleset; until then only the person who merges stands between a pull request and the trunk')
   }
@@ -258,14 +270,28 @@ function trunkRules(root) {
   return result(unread.length ? 'warn' : 'fail', `no rule requires ${missing.join(' or ')}${unread.map(([r, what]) => `, and ${what} could not be read: ${/gh: .*\(HTTP \d{3}\)/.exec(r.out)?.[0] ?? r.out}`).join('')}`, `an Active branch ruleset on \`${TRUNK}\` (the repository's Settings, Rulesets) requiring ${solo ? '' : 'a pull request with 1 approval and '}the \`${check}\` status check`)
 }
 
+/** The App's id as `policy/tool-settings.json` has it, `''` in a project Deployed with none, or null with no such policy. */
+function appId(root) {
+  try { return String(JSON.parse(readFileSync(join(root, 'policy/tool-settings.json'), 'utf8')).githubAppId ?? '') } catch { return null }
+}
+const hasApp = (root) => /^\d+$/.test(appId(root) ?? '')
+
 /**
  * Whether this machine holds the App's private key, which `scripts/gh-as-app.mjs` signs with to open
  * a pull request as the App from the host. It asks only where that pull request matters: the
  * project has an App, and `reviewMode` is `approval`, so somebody is to approve what a session
  * opens. With no key here the session's only pull request is the operator's own, which the operator
  * cannot approve. It warns and never fails, because the dev container can still open one.
+ *
+ * A project with no App, or in `solo`, gets a warning of its own: the operator approves a story's
+ * design by reviewing a pull request the App opened, so no new story can start there. The other
+ * tracks need no App, which is why it does not fail.
  */
 function appKey(root) {
+  const id = appId(root)
+  if (id === '' || (hasApp(root) && reviewMode(root) === 'solo')) {
+    return [['warn', 'github', 'the operator can approve a story\'s design, by reviewing a pull request the GitHub App opened', id === '' ? 'this project has no App, so no new story can start' : '`reviewMode` is `solo`, so no new story can start', '`.devcontainer/README.md` says how to add an App; defects, small changes and harness tasks need none']]
+  }
   let policy
   try { policy = JSON.parse(readFileSync(join(root, 'policy/tool-settings.json'), 'utf8')) } catch { return [] }
   if (!/^\d+$/.test(String(policy.githubAppId ?? '')) || reviewMode(root) !== 'approval') return []
@@ -318,7 +344,8 @@ export function probes(root = ROOT, { container = false } = {}) {
   else if (drift.length) say('warn', 'claude code', 'plugins and installed skills match policy/skill-sources.json', drift.join('; '), '`mise run skills:install`; a held skill is re-admitted with the add-skill skill')
   else say('ok', 'claude code', 'plugins and installed skills match policy/skill-sources.json')
 
-  results.push(trunkRules(root))
+  const trunk = trunkRules(root)
+  results.push(...(Array.isArray(trunk[0]) ? trunk : [trunk]))
   if (!container) results.push(...securityUpdates(root), ...appKey(root))
 
   // The product's own probe, bounded, because this runs at every container start. A warning and
@@ -373,7 +400,7 @@ async function selftest() {
   after(() => rmSync(temp, { recursive: true, force: true }))
   const realGit = spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim()
   let count = 0
-  const REVIEW = { type: 'pull_request', parameters: { required_approving_review_count: 1 } }
+  const REVIEW = { type: 'pull_request', parameters: { required_approving_review_count: 1, dismiss_stale_reviews_on_push: true } }
   const CHECK = { type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'gates', integration_id: 15368 }] } }
 
   /** A scratch checkout every probe passes, with stub mise, gh, sync and token helper; `breakIt` undoes one thing. */
@@ -491,19 +518,32 @@ async function selftest() {
     mkdirSync(env.GITHUB_APP_KEY_DIR)
     for (let n = 0; n < pems; n++) writeFileSync(join(env.GITHUB_APP_KEY_DIR, `key-${n}.pem`), '')
   }
+  test('control: branch protection that dismisses a stale approval is enough', () => {
+    const r = fixture((f) => {
+      app(f, 1)
+      f.env.STUB_GH_RULES = '[]'
+      f.env.STUB_GH_PROTECTION = JSON.stringify({ required_status_checks: { contexts: ['gates'] }, required_pull_request_reviews: { required_approving_review_count: 1, dismiss_stale_reviews: true } })
+    })()
+    assert.deepEqual(lines(r), [])
+    assert.match(r.stdout, /ok +github: a new push dismisses an approval/)
+  })
   test('control: an App whose one key is on this machine gets every probe ok; in `solo`, and in the container, the key is not asked for', () => {
     const held = fixture((f) => app(f, 1))()
     assert.equal(held.status, 0, held.stdout + held.stderr)
     assert.deepEqual(lines(held), [])
     assert.match(held.stdout, /ok +github: this machine holds the GitHub App's key/)
+    assert.match(held.stdout, /ok +github: a new push dismisses an approval on a pull request into `main`/)
     const solo = fixture((f) => { app(f, 0); mode(f.root, 'solo'); f.env.STUB_GH_RULES = JSON.stringify([CHECK]) })()
-    assert.deepEqual(lines(solo), [])
+    assert.equal(lines(solo).length, 1, solo.stdout)
+    assert.match(lines(solo)[0], /warn github: the operator can approve a story's design.* -- `reviewMode` is `solo`/)
     assert.doesNotMatch(solo.stdout, /the GitHub App's key/)
     const inContainer = fixture((f) => app(f, 0))('--container')
     assert.deepEqual(lines(inContainer), [])
     assert.doesNotMatch(inContainer.stdout, /this machine holds the GitHub App's key/)
   })
   for (const [name, breakIt, reason, status = 1, args = []] of [
+    ['a project with no App', ({ root }) => { mkdirSync(join(root, 'policy'), { recursive: true }); writeFileSync(join(root, 'policy/tool-settings.json'), JSON.stringify({ githubAppId: '' })) }, /warn github: the operator can approve a story's design.* -- this project has no App, so no new story can start; fix: `\.devcontainer\/README\.md`/, 0],
+    ['an App, and a ruleset that keeps an approval after a push', (f) => { app(f, 1); f.env.STUB_GH_RULES = JSON.stringify([CHECK, { type: 'pull_request', parameters: { required_approving_review_count: 1, dismiss_stale_reviews_on_push: false } }]) }, /warn github: a new push dismisses an approval on a pull request into `main` -- no rule it could read says so.*; fix: in `main`'s ruleset/, 0],
     ['an App, and no key on this machine', (f) => app(f, 0), /warn github: this machine holds the GitHub App's key, so a session here can open a pull request as the App -- .*keys holds 0 \.pem file\(s\), where it must hold the App's one private key; fix: put the key there/, 0],
     ['an App, and two keys on this machine', (f) => app(f, 2), /warn github: this machine holds the GitHub App's key.* -- .*keys holds 2 \.pem file\(s\)/, 0],
     ['a git older than the floor', ({ env }) => { env.STUB_GIT_VERSION = '2.19.9' }, /fail toolchain: git is 2\.20\.0 or later -- git is 2\.19\.9/],
