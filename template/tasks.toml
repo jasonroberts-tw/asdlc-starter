@@ -214,7 +214,7 @@ one no tracked test names, a story that cites nothing and names no enabler, and 
 ID the spec does not define, each beside a control with no gap, for a feature with one test plan, for
 one whose stories each hold their own, and for one story alone; then the command end to end over a
 scratch checkout through `TRACE_CHECK_ROOT` and a stub `bd`. The check itself runs on one feature
-or story by its id, from the `plan-stories` and `review-feature` skills, so no hook runs it. Without this a
+or story by its id, from the `refine`, `specify` and `review-feature` skills, so no hook runs it. Without this a
 gap could stop being reported and Review would start on a feature with a criterion nothing built.'''
 run = "node scripts/check-trace.mjs --selftest"
 
@@ -253,7 +253,9 @@ Probes this machine's setup and changes nothing: Git's floor, mise and its pins,
 each package directory's node_modules against its lockfile, the git hooks, the Tracker, the plugins and installed skills
 against `policy/skill-sources.json`, the product's own probe (`product:probe`, when this file
 defines it), whether GitHub holds a pull request into `main` for verify's
-check and, where `reviewMode` is `approval`, an approving review, and on the host whether Dependabot security updates are on; with `--container`, the GitHub App's token and the commit identity.
+check and, where `reviewMode` is `approval`, an approving review, whether a new push dismisses an
+approval, and on the host whether the project has the App that feature work needs, and whether
+Dependabot security updates are on; with `--container`, the GitHub App's token and the commit identity.
 One line per probe, each warn and fail naming its fix, and each skip why; exits 1 on a fail. It reads
 the machine and GitHub, so no hook or CI job runs it.'''
 run = "node scripts/doctor.mjs"

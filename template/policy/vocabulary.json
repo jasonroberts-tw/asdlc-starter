@@ -20,7 +20,7 @@
     {
       "type": "epic",
       "sections": ["Success Criteria"],
-      "when": "A use case big enough to need several features, such as a whole application: the feature track's epic (`AGENTS.md` § Delivery workflow), whose features the `refine` skill files under it before Design."
+      "when": "A use case big enough to need several features, such as a whole application: the feature track's epic (`AGENTS.md` § Delivery workflow), whose features the `refine` skill files under it."
     },
     {
       "type": "decision",
@@ -50,7 +50,7 @@
     {
       "type": "task",
       "sections": ["Acceptance Criteria"],
-      "when": "A story: a slice of a feature that one session completes, filed under the feature by the `plan-stories` skill. Also everything the rows above leave: a new skill, agent, gate or script for the harness, improving or extending something that exists, writing a document, or a step a person performs outside the repository."
+      "when": "A story: a slice of a feature that one session completes, filed under the feature by the `refine` skill. Also everything the rows above leave: a new skill, agent, gate or script for the harness, improving or extending something that exists, writing a document, or a step a person performs outside the repository."
     }
   ],
   "issueTypesMeans": "The type every issue is filed with: each row a type `bd create -t` takes and when it applies, tried in order, the first row that fits winning, so an issue that would fit two takes the earlier (`.beads/PRIME.md` says when a type is set). The type decides which `## ` headings `bd create` asks the body to carry, and warns without: each row's `sections` lists them, as bd 1.3 printed them for a body with none on 2026-12-18, so a filer reads them here and not from a warning after the fact. A release of bd that asks for others makes this list stale, and `bd create` then says so. The type also decides and what `bd count --by-type` and `bd list --type` separate. `mise run beads:check` refuses an issue that is not closed whose type no row names, reading the rows here and spelling none, so `story` and `milestone`, which `bd create --help` also lists, are refused; a closed issue keeps the type it closed with. Adding a row lets an issue take its type, and moving one changes which of two rows wins; removing or renaming one refuses every open issue that carries it, so retype them in the same change. Where it loses: the line between feature, chore and task stays a filer's judgement, and the order settles only an issue that fits two rows, not one that two filers read differently.",

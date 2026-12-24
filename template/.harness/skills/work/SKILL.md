@@ -1,13 +1,14 @@
 ---
 name: work
-description: Work one or more issues from the task store end to end - verify the premise, claim, hand the implementation to the implementer agent, review it in a fresh context, integrate and close. Use when asked to work, pick up or finish an issue. It ends in a pull request; say 'via-merge' to merge to local main and push nothing instead
+description: Work one or more issues from the task store end to end - verify the premise, claim, have a story's design approved, hand the implementation to the implementer agent, review it in a fresh context, integrate and close. Use when asked to work, pick up or finish an issue. It ends in a pull request; say 'via-merge' to merge to local main and push nothing instead
 ---
 
 # Work an issue with beads
 
-The argument is one issue id, several, or nothing (then take the top of
-`bd ready`. Work agreed in conversation that no issue
-carries yet is filed before it is worked, in step 3. 
+The argument is one issue id, several, or nothing. With nothing, first take a story whose design the
+operator has approved since: `gh pr list --draft` shows the open designs, and `bd ready` leaves out a
+story already claimed. Then take the top of `bd ready`. Work agreed in conversation that no issue
+carries yet is filed before it is worked, in step 3.
 
 ## 1. Verify the premise before any work
 
@@ -49,7 +50,9 @@ Check the track's entry too, before any claim. The issue's type names its track 
 Delivery workflow): a `task` under a feature is a story, a `bug` is a defect, a `chore` is a small
 change, and a `task` with no feature is a harness task.
 
-- A story starts once its feature's spec on `origin/main` says `Design approved`. Without that, stop.
+- A story starts once its feature's spec on `origin/main` says `Intent confirmed`, and § 3 then has the
+  story specified. Where it says `Design approved`, the whole feature was approved at once, and the
+  story needs no specification. Where it says neither, stop.
 - A `task` with no feature that carries the label `asset:product` is product work that skipped the
   feature track. Stop and ask the operator, or, in an autonomous session, say so in a note and leave
   it open.
@@ -59,6 +62,11 @@ change, and a `task` with no feature is a harness task.
 With several issues, use the `fan-out-work` skill
 
 ## 3. Claim, then work in a worktree
+
+A story may have been started before, since its approval can take days. After `git fetch origin`, look for
+its branch with `git branch -a --list '*agent/<story id>-*'`. Where a worktree here is on it
+(`git worktree list`), enter that one, and claim and make nothing. Where the branch exists with no
+worktree here, ask the operator: a second branch would leave two designs for one story.
 
 Claim the issue in the tracker (`bd update <id> --claim`); with several, claim every one step 2
 kept, in one bracket, before the first worktree. Make the worktree: {{CLI_WORKTREE_CREATE}}. Its
@@ -71,13 +79,17 @@ still applies, with what was agreed standing for the issue: each part of it is a
 that does not hold goes back to the user with its evidence before anything is filed, even a part the
 session proposed itself.
 
+Then, unless the feature was approved whole, a story whose specification at the branch's head does not say
+`Design approved` goes to the `specify` skill, here in its worktree. It returns once the operator has
+approved the design, with the story's draft pull request open.
+
 ## 4. Hand it to the implementer
 
 Launch the `implementer` agent from the worktree, so that it starts there, and do not implement beside
 it: two writers in one worktree overwrite each other. Brief it with:
 
 - the issue id and its track;
-- the feature's spec path, when there is one;
+- for a story, the paths of its specification and of its feature's spec;
 - what step 1 verified, with the source of each claim;
 - that the worktree is set up, so it runs no setup command.
 
@@ -93,6 +105,7 @@ Act on its status:
   its last gates passed. Then go to § 6.
 - **`needs a decision`.** Put its question and options to the operator, and send the answer to the same
   implementer. Where the CLI cannot resume an agent, launch a new one with the report and the answer.
+  An answer that changes a story's approved specification goes through the `specify` skill § 9 first.
   In an autonomous session, write the question into a note, leave the issue open, and go to § 8.
 - **`blocked`.** Write what it waits for into a note on the issue, and report to the operator.
 
@@ -103,7 +116,7 @@ own, by its id.
 ## 6. Review in a fresh context
 
 Hand the `spec-reviewer` agent the scope (story, defect, small change or harness task), the issue
-id, the feature's spec path when there is one, the diff range `origin/main...HEAD` and the report's gate results.
+id, the paths of the specification and the feature's spec when there are any, the diff range `origin/main...HEAD` and the report's gate results.
 Withhold the rest of that report, because a reviewer who reads the implementer's reasoning inherits its
 blind spots.
 
@@ -133,9 +146,11 @@ operator goes into a note on the issue, and the issue stays open.
 ## 7. Integrate with main
 
 - **`via-pr`, or no route named.** Use the `open-pr` skill, naming the `spec-reviewer` as the
-  review that read this change, and wait for it. The body carries the report's `## For the Template`
+  review that read this change, and wait for it. For a story it takes the draft pull request out of draft
+  with a new body, which names the review that approved the design. The body carries the report's `## For the Template`
   draft, when there is one, and the operator files it.
-- **`via-merge`**, in the operator's own words only. Merge to local `main` and push nothing. Tell
+- **`via-merge`**, in the operator's own words only, and never for a story whose design was approved on
+  its pull request, which has to carry it. Merge to local `main` and push nothing. Tell
   the operator that `main` is ahead of origin, so no new worktree holds this work until a pull
   request carries it.
 

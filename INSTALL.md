@@ -62,10 +62,11 @@ git -C "$TARGET" remote add origin "https://github.com/$OWNER/$REPO.git"
 
 ## 4. Get or create the GitHub App, or go without one
 
-The dev container's agents act as a GitHub App. The App is optional, because changes can also be
-made on the host, where git and `gh` use the person's own account. Without an App, the dev
-container can clone and work locally, but it cannot push or call GitHub. Ask whether the person
-wants an App for this project. If they do not, skip to step 6 and leave the four App values out.
+The agents act as a GitHub App. Feature work needs one: the person approves each story's design by
+reviewing a pull request the App opened, and GitHub lets nobody approve their own. Without an App the
+project can still take defects, small changes and harness tasks, made on the host, where git and `gh`
+use the person's own account. Its dev container can clone and work locally, but it cannot push or call
+GitHub. Say this, and ask whether the person wants an App for this project. If they do not, skip to step 6 and leave the four App values out.
 
 Ask whether the person already has an App for this project. If they do, set `APP_SLUG` to the name
 shown in its URL (`github.com/apps/<slug>`) and `APP_ID` to the **App ID** under **About** on its
@@ -147,8 +148,7 @@ in the shape of [values-template.json](values-template.json). Git ignores `value
 Ask who will review a pull request before it merges, and set **`REVIEW_MODE`** from the answer:
 
 - `approval` when a person other than a pull request's author can approve it. That is a second
-  person, or the operator where the agents' App opens the pull requests, which it does from the
-  dev container.
+  person, or the operator where the agents' App opens the pull requests. Feature work needs this mode.
 - `solo` when the operator works alone and opens the pull requests under their own account.
   GitHub lets nobody approve their own pull request, so the operator's merge is then the review.
 
@@ -218,8 +218,11 @@ and automation", and choose **New ruleset**, then **New branch ruleset**. Ask th
 1. Set the enforcement status to **Active**. A new ruleset starts as **Disabled**, and GitHub
    does not enforce a disabled ruleset.
 2. Under **Target branches**, choose **Add a target** and include the pattern `main`.
-3. Select **Require a pull request before merging**. In `approval` mode, require 1 approval. In
-   `solo` mode, require none, because nobody can approve the operator's own pull request.
+3. Select **Require a pull request before merging**. In `approval` mode, require 1 approval, and
+   select **Dismiss stale pull request approvals when new commits are pushed**. A story's design is
+   approved on the pull request that later carries its code, so without that option the one approval
+   would let the code merge unread. In `solo` mode, require no approval, because nobody can approve
+   the operator's own pull request.
 4. Select the rule that requires status checks to pass, and add the check `gates`. GitHub names a
    workflow's check after its job, and `gates` is the one job in the Target's
    `.github/workflows/verify.yml`.
@@ -271,8 +274,9 @@ Tell the person:
 - the repository URL, and that `TARGET` is their first clone;
 - with an App, that the App key is in `~/.github-app/$OWNER/$REPO/`. Every machine that runs the
   Target's dev container needs that key in the same place;
-- without an App, that changes are made on the host under their own account, and that the dev
-  container cannot push;
+- without an App, that changes are made on the host under their own account, that the dev container
+  cannot push, and that no feature work can start until they add one, as the Target's
+  `.devcontainer/README.md` says;
 - that each machine working in the project runs Bootstrap next. On the host, that is
   `mise run bootstrap` in the clone;
 - that a newer Template reaches the project through `node scripts/update.mjs "$TARGET"`, run from

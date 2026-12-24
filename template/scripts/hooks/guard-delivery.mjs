@@ -220,7 +220,7 @@ for (const { filePath } of editTargets(input)) {
       `This branch carries ${issue.issue_type} ${issue.id}, and ${rel} is outside ${open.join(', ')}.`,
       '',
       `A ${issue.issue_type}'s branch holds its spec and decision records. Code goes in a story under the`,
-      'feature, on its own branch, once the operator approves the design (the `plan-stories` skill).',
+      'feature, on its own branch, once the operator approves its design (the `specify` skill).',
     ])
   }
   const feature = (issue.dependencies ?? []).find(

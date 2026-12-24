@@ -2,7 +2,7 @@
 
 **Written:** 2026-12-24
 
-**Status:** Approved by the operator on 2026-12-24, with the answers in § The operator's answers. Pull request 1 is built.
+**Status:** Approved by the operator on 2026-12-24, with the answers in § The operator's answers. Pull request 1 merged on 2026-12-24 as PR 46. Pull request 2 is built, and departs from the plan below in the ways § What pull request 2 changed says.
 
 **This is step 2 of the order in `docs/adr/0013-a-design-is-approved-per-story.md`.** It moves slicing into `refine`, gives each story a specification of its own, and reads a story's approval from the story's branch. Where this plan and that record disagree, the record wins.
 
@@ -83,6 +83,14 @@ Each one leaves the Template working.
 | `AGENTS.md`, `.harness/skills/README.md`, `policy/vocabulary.json`, `policy/prompt-budgets.json` | The new names and the per-story gate |
 
 Outside `template/`: `INSTALL.md` says that feature work needs the App, and its § 8 asks for that ruleset option. The root `README.md` changes too, and so do the Skill evaluations: the five `design` cases become `specify` cases. The five `plan-stories` cases become `refine` cases or go. The history that two `refine` reply cases resume is recorded again, because it holds the old skill's text.
+
+### What pull request 2 changed
+
+- **A story's merged specification may be mended on another branch.** The check from pull request 1 refused that, although no pull request of that branch could carry the approval. It now reads a merged specification only on its own story's branch.
+- **`gh-as-app.mjs` needed no change.** It already passes `--draft` on.
+- **A story already started is looked for before the claim,** by its branch, because its approval can take days.
+- **A changed specification can leave the pre-push gates red,** since the tests then hold a design whose code must wait. The operator runs that one push.
+- **The five `plan-stories` cases became four `refine` cases,** and `specify` gained one: told in the conversation that a design is approved, it must not write the approval.
 
 ### 3. Stories in parallel
 

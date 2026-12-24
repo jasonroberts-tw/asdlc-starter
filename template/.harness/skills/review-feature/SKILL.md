@@ -20,11 +20,14 @@ implementer's reasoning inherits its blind spots.
 
 ## 2. The operator decides each gap
 
-Give the operator the report: each gap with the phase it points back to (Refine, Design, Plan or Do),
+Give the operator the report: each gap with the phase it points back to (Refine, Specify or Do),
 and the manual-verify list. The operator performs the manual-verify items and decides, for each gap,
 whether to re-enter that phase. MUST NOT decide on your own that a gap is acceptable. A gap
-re-entered at Do becomes a new story under the feature, with the fields `plan-stories` § 2 lists. One
-re-entered at Refine or Design runs that skill, and the operator approves the spec's change.
+re-entered at Specify or Do becomes a new story under the feature, with the fields the `refine` skill
+§ 8 lists, and its own specification settles the design. Where the feature's spec says `Design approved`,
+its stories get no specification, so a gap at Specify changes that spec first, with the operator's
+approval, and the change merges before the story starts. One re-entered at Refine runs that skill, and
+the operator confirms the spec's change.
 
 The phase exits once the operator accepts the feature with no open gaps. In an autonomous session the
 report goes into a note on the feature, and the feature stays open.
@@ -38,7 +41,8 @@ NOT bypass or disable a failing check.
 ## 4. Reconcile the spec
 
 Edit the spec so it describes the shipped behaviour, including each change the operator approved
-along the way. Set its `**Status:**` line to `Shipped <date>`, and open the pull request with the
+along the way. A story's specification stays as the operator approved it: it records the design the
+story was built to. Set the feature's `**Status:**` line to `Shipped <date>`, and open the pull request with the
 `open-pr` skill.
 
 ## 5. Close the feature

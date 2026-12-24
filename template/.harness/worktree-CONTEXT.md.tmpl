@@ -24,7 +24,7 @@ Other agents and humans are editing this repository right now, in worktrees you 
 - Do not run `git worktree`, `git gc`, `git prune`, or `git reflog expire`. The object store is shared with sibling worktrees.
 - Do not read or write outside `{{WORKTREE_PATH}}`, except through the MCP server's configured in this project and by Finishing's `via-merge` merge. Sibling worktrees are in active use by other agents.
 - Commit and force-push freely, to `{{BRANCH}}` only.
-- Open every pull request with the `open-pr` skill. It names `main` as the base rather than letting a tool infer one, and opens the pull request ready for review, never as a draft unless the request says draft.
+- Open every pull request with the `open-pr` skill. It names `main` as the base rather than letting a tool infer one, and opens the pull request ready for review, never as a draft unless the request or the `specify` skill says draft.
 
 Git itself refuses a write or a push to `main` or `release` from here, whatever the command. `scripts/hooks/guard-git.mjs` enforces the other rules above on every Bash command — including refusing a `gh pr create` that does not name `main` as its base, and a `gh pr merge` past the required checks — so a slip is refused rather than silently landing on someone else's work. The refusal text says what to do instead; read it rather than retrying a variation. {{CLI_WORKTREE_ISOLATION}}
 
