@@ -2,7 +2,7 @@
 
 **Written:** 2026-12-24
 
-**Status:** Approved by the operator on 2026-12-24, with the answers in § The operator's answers. Pull request 1 merged on 2026-12-24 as PR 46. Pull request 2 merged the same day as PR 47, and departs from the plan below in the ways § What pull request 2 changed says. Pull request 3 is built, as § Stories in parallel says.
+**Status:** Approved by the operator on 2026-12-24, with the answers in § The operator's answers. Pull request 1 merged on 2026-12-24 as PR 46. Pull request 2 merged the same day as PR 47, and departs from the plan below in the ways § What pull request 2 changed says. Pull request 3 merged the same day as PR 49, as § Stories in parallel says.
 
 **This is step 2 of the order in `docs/adr/0013-a-design-is-approved-per-story.md`.** It moves slicing into `refine`, gives each story a specification of its own, and reads a story's approval from the story's branch. Where this plan and that record disagree, the record wins.
 
