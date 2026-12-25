@@ -81,8 +81,10 @@ export const PRODUCT_PROBE = 'product:probe'
 /** Whether `tasks.toml` under `root` defines the task `name`. Read as text: the doctor loads no TOML parser. */
 export function definesTask(root, name) {
   const file = join(root, 'tasks.toml')
-  return existsSync(file) && readFileSync(file, 'utf8').split('\n').some((line) => new RegExp(`^\\s*\\[\\s*"?${name}"?\\s*\\]\\s*(#.*)?$`).test(line))
+  return existsSync(file) && namesTask(readFileSync(file, 'utf8'), name)
 }
+/** The same of the text of a `tasks.toml`, for a caller whose copy is not in a directory here. */
+export const namesTask = (text, name) => text.split('\n').some((line) => new RegExp(`^\\s*\\[\\s*"?${name}"?\\s*\\]\\s*(#.*)?$`).test(line))
 
 /** `policy/product-setup.json` under `root`: the image's packages and the probe's bound. A project Deployed before the record has neither. */
 function productSetup(root) {

@@ -101,6 +101,18 @@ tree before work starts on it and of a whole feature, where no changed file says
 matter.'''
 run = "node scripts/git-hooks.mjs --gates --all"
 
+["blind-agents:selftest"]
+description = '''
+`scripts/blind-agents.mjs`, which runs a story's implementer and its test-writer each in a container
+of its own, over a stub docker and a stub claude: both agents started from the contract with one
+brief and no remote, their commits brought onto the story's branch or none of them, the rounds
+between them counted and the one after the last refused, a message that quotes the other's work
+refused, and the credential on no command line. It breaks the separation four ways, and the search
+that proves it three ways, and each must launch nobody. Without it a search that stopped finding anything
+would read as two agents well separated. It is no pre-push job, because it can take longer than
+`prePushJobMaxSeconds`: run it by hand after a change to that script.'''
+run = "node --test scripts/blind-agents.selftest.mjs"
+
 ["gh-as-app:selftest"]
 description = '''
 `scripts/gh-as-app.mjs`, which opens a pull request as the agents' GitHub App from the host, over a
