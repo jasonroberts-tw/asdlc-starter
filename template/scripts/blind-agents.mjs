@@ -31,9 +31,10 @@
  * wrong place, or a search that did not run, launches nobody.
  *
  * WHAT THE SESSION SEES. A third container collects each agent's OpenTelemetry traces, on a network
- * with each agent, and answers no read. The traces name every tool call, with its command or file and
- * without contents. `watch` prints them. They show afterwards, too, whether an agent went looking. They
- * are no proof against one set on hiding it: an agent names itself in what it posts.
+ * with each agent, and answers no read. The traces name every tool call, with its command or file. A
+ * command that writes a file holds what it writes, so never pass on what `watch` prints. They show
+ * afterwards, too, whether an agent went looking. They are no proof against one set on hiding it: an
+ * agent names itself in what it posts.
  *
  * THE ROUNDS BETWEEN THE TWO ARE COUNTED HERE, not in a prompt, because two agents that disagree can go
  * on without end. A round opens with the first message after a `collect`. `send` refuses the round
