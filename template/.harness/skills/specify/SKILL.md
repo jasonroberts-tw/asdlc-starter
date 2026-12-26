@@ -70,7 +70,8 @@ story is the first to touch, name:
 
 - the fitness function that checks the target;
 - when it runs: on every CI run, or on a schedule or manual trigger when it costs too much to run
-  every time.
+  every time;
+- the path it will live at, and the tool it runs.
 
 ## 6. Test plan
 
@@ -78,7 +79,9 @@ Read `test-layers.md` beside this file first. For each planned test, state its l
 it covers, the scenario, which dependencies are stubbed and which are real, and the path it
 will live at. Name the test runner, and how to run one module's unit tests. Name the mutation tool too,
 with the command that scores the unit tests alone on named files; where the stack has none, say so. Unit
-tests are not planned here, because the `implementer` agent writes them test-first.
+tests are not planned here, because the `implementer` agent writes them test-first. Where a test needs the
+host's own system, such as a native interface, say so: the containers that `blind-story.md` of the `work`
+skill starts cannot run it.
 
 Every criterion the story cites is covered by at least one automated test at some layer. A criterion
 that cannot reasonably be automated is marked **manual-verify**, with the steps the operator performs
@@ -126,14 +129,15 @@ changes, make them, push the branch, and ask again: a review approves only the t
 Mark each new decision record accepted. Commit it with the two lines the script wrote, and nothing
 else, in a commit whose message names the review. Then write each contract of step 4 as the file that
 will hold it, with no behaviour behind it, and commit those files on their own. In that commit put what a
-test needs to run and fail there: in a codebase that has none yet, the manifest, the test runner and the
-mutation tool with its setup. Run the runner once. Both agents start from this commit, so what is missing in
+test needs to run and fail there: in a codebase that has none yet, the manifest, the test runner, the
+mutation tool with its setup, and the tool of each fitness function. Run the runner once. Both agents start from this commit, so what is missing in
 it each would add in its own way.
 
 Any later change to the specification needs a new approval. Change it, set its status to `Draft`, have
 the `adversarial-verifier` read it, commit and push. Ask for a new review of the same pull request, and
 record it as step 8 says. The pre-push gates may be red then, because the tests hold a design whose code
 must wait for this approval. If that is the only reason, give the operator the exact command,
-`GIT_HOOKS_SKIP=1 git push` with its arguments, and never run it yourself.
+`GIT_HOOKS_SKIP=1 git push` with its arguments, and never run it yourself. For a story worked blind,
+`blind-story.md` of the `work` skill § 2 then gives the change to both agents.
 
 The `work` skill § 4 follows.

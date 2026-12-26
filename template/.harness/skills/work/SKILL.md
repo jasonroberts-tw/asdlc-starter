@@ -87,8 +87,8 @@ approved the design, with the story's draft pull request open.
 
 ## 4. Hand it over
 
-A story whose own specification is approved and plans an automated test is worked by two agents, blind to
-each other. Read `blind-story.md` beside this file, and follow it in place of the rest of this step and of § 5.
+A story whose own specification is approved, and plans an automated test or a fitness function, is worked by two
+agents, blind to each other. Read `blind-story.md` beside this file, and follow it in place of the rest of this step and of § 5.
 Every other issue goes to one agent.
 
 Launch the `implementer` agent from the worktree, so that it starts there, and do not implement beside
@@ -155,8 +155,8 @@ operator goes into a note on the issue, and the issue stays open.
 - **`via-pr`, or no route named.** Use the `open-pr` skill, naming the `spec-reviewer` as the
   review that read this change, and wait for it. For a story it takes the draft pull request out of draft
   with a new body, which names the review that approved the design, and opens with the story's planned tests,
-  each with its criterion, because the operator approves them in this review. Where the story was not worked
-  blind, it says that one agent wrote the tests and the code. The body carries the report's `## For the Template`
+  each with its criterion, because the operator approves them in this review. Where it has some and was
+  not worked blind, the body says that one agent wrote the tests and the code. The body carries the report's `## For the Template`
   draft, when there is one, and the operator files it.
 - **`via-merge`**, in the operator's own words only, and never for a story whose design was approved on
   its pull request, which has to carry it. Merge to local `main` and push nothing. Tell

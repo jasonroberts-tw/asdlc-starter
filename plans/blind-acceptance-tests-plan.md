@@ -175,7 +175,10 @@ The root `README.md` changes too, and so do the `work` and `specify` cases of th
 - **The steps of a blind story are in a file of their own,** `blind-story.md` beside the `work` skill. Written into the skill, they added 830 words to every issue any session works, most of which are no story.
 - **`AGENTS.md` does not change.** Each of the rules has its home in the skill or in an agent's prompt.
 - **The script tells each agent which of the two it is,** ahead of the brief. The `implementer` prompt goes by that, so no session can forget to say it.
-- **What a red gate names goes in with `--review`.** It is no disagreement between the agents, and `reviewMaxRounds` still bounds it.
+- **What a red gate or a failing check names goes in with `--gate`.** It is no disagreement between the agents, and counting it as a reviewer's round would leave the reviewer fewer. `rootCauseMaxFixes` bounds it.
+- **The script has one more command, `amend`.** It gives both agents a commit of the session's own: a changed specification, or a repair of the setup. A fresh review found that nothing else could. A message left the old file in each clone, and a restart went back to the old contract. The script words the message itself, so `amend` is no way round the count of rounds.
+- **A reading the operator settles goes into the specification,** and through its new approval. Telling only the agent that asked left the other, and the reviewer, with the text that reads two ways.
+- **The `test-writer` writes the story's fitness functions too.** The specification keeps them apart from its test plan, so neither agent had them.
 - **`spec-reviewer` runs the mutation command again,** and does not read the traces for it. A rerun checks the score, where a trace shows only that something ran.
 - **A changed specification is pushed before every test passes,** because its new review needs it on GitHub. Both agents have finished their first, blind attempt by then.
 - **A story in a sweep keeps today's way until pull request 3.** `fan-out-work` tells its lane so.

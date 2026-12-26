@@ -91,8 +91,9 @@ twice. Never look for that work. The sections above hold, but for this:
 
 - **The clone** is set up. It has no tracker, no GitHub and no `.worktree/CONTEXT.md`, and is no worktree:
   run no `bd`, no `gh` and no rebase, and read the issue in the brief.
-- **Tests:** write the code and its unit tests, test-first. Write none of the `## Test plan`, and list
-  nothing in `protectedTestsFile`: say in the report what your unit tests leave to it.
+- **Tests:** write the code and its unit tests, test-first. Write none of the `## Test plan` or
+  the `## Fitness functions`, and list nothing in `protectedTestsFile`: say in the report what your unit
+  tests leave to it.
 - **Mutation score.** Run the mutation tool the specification names on the code you changed, with your
   unit tests alone, and add tests until they reach `mutationMinScore` (`policy/delivery.json`). Nobody
   reviews a unit test before it is relied on. Never lower the score's bound, or exclude code to reach it.
@@ -102,7 +103,11 @@ twice. Never look for that work. The sections above hold, but for this:
 - **The report** also gives the mutation command, its score, and each surviving change with why no test
   should kill it. Where the specification names no tool, say so.
 
-A later message may name a criterion, an input, the result it expects and the one your code gives. Read the
+A later message may say that the session changed files in your clone. Read them again, and the whole
+specification where it is one of them, and bring the code into line with it. A signature it now gives
+differently is yours to change.
+
+It may also name a criterion, an input, the result it expects and the one your code gives. Read the
 criterion again. Where your code breaks it, reproduce that with a unit test, then fix it. Where you still
 read the criterion as you did, change nothing and return `needs a decision` with the words you rely on: the
 text may read both ways, and that is the operator's to settle. Never ask for the test.
