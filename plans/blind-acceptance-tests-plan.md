@@ -176,17 +176,19 @@ The root `README.md` changes too, and so do the `work` and `specify` cases of th
 - **`AGENTS.md` does not change.** Each of the rules has its home in the skill or in an agent's prompt.
 - **The script tells each agent which of the two it is,** ahead of the brief. The `implementer` prompt goes by that, so no session can forget to say it.
 - **What a red gate or a failing check names goes in with `--gate`.** It is no disagreement between the agents, and counting it as a reviewer's round would leave the reviewer fewer. `rootCauseMaxFixes` bounds it.
-- **The script has one more command, `amend`.** It gives both agents a commit of the session's own: a changed specification, or a repair of the setup. A fresh review found that nothing else could. A message left the old file in each clone, and a restart went back to the old contract. The script words the message itself, so `amend` is no way round the count of rounds.
+- **The script has one more command, `amend`.** It gives both agents the specification, and any file named, as the story's branch has them. A fresh review found that nothing else could. A message left the old file in each clone, and a restart went back to the old contract. It first took commits, as patches. A second review found that a patch shows what lies beside a change, and does not apply where an agent's own work does. So it gives whole files, and refuses one that an agent changed. A package manifest is given all the same, which shows the other agent the packages added.
+- **`amend` counts no round.** A session could put a message into a file and give that. The branch and the story's record then hold it, and no more stops it.
+- **`wait` brings the reports out,** so that a question goes to the operator, and a changed specification to its review, before the branch holds either agent's work.
 - **A reading the operator settles goes into the specification,** and through its new approval. Telling only the agent that asked left the other, and the reviewer, with the text that reads two ways.
 - **The `test-writer` writes the story's fitness functions too.** The specification keeps them apart from its test plan, so neither agent had them.
 - **`spec-reviewer` runs the mutation command again,** and does not read the traces for it. A rerun checks the score, where a trace shows only that something ran.
-- **A changed specification is pushed before every test passes,** because its new review needs it on GitHub. Both agents have finished their first, blind attempt by then.
+- **A changed specification is pushed before every test passes,** because its new review needs it on GitHub. While an agent still has a question, the branch holds neither's work. After the joined run it holds both, and in a public repository the push shows them. Both have written theirs blind by then.
 - **A story in a sweep keeps today's way until pull request 3.** `fan-out-work` tells its lane so.
 
 ## What can still leak
 
 1. **The session's own words.** It has read the test when it explains a failure. The first run comes before any message, so that result is always blind.
-2. **A pushed branch of a public repository.** The network is open, so an agent could fetch it. The tests are pushed only after they pass, when both agents have finished their blind work.
+2. **A pushed branch of a public repository.** The network is open, so an agent could fetch it. The tests are pushed after they pass, or beneath a specification that changed after the first joined run. By either point both agents have finished their first, blind work.
 3. **In the dev container, files with ordinary rights.** One agent's user read a file the session had written (E2). The story's worktree must be closed to both users there.
 4. **A server on the host.** A container reaches one that listens only on the host's loopback address, through `host.docker.internal` (tried on 2026-12-24). A development server run from the story's worktree would show both agents' work, so the session runs none while an agent works. Pull request 2 puts that in the `work` skill.
 

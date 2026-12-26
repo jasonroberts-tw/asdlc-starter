@@ -16,8 +16,8 @@ yourself, and never tell one what the other wrote.
 3. Run `wait <story id>`, again while it exits 3. It takes up to nine minutes a time: give the command longer
    than that, or a smaller `--seconds`.
 
-Until every planned test has passed, push nothing but a changed specification (§ 2), and run no server from
-this worktree while an agent works: an agent can reach both.
+Until every planned test has passed, push neither agent's work, and run no server from this worktree while an
+agent works: an agent can reach both.
 
 When `start` says that Docker does not run, or that there is nothing to sign in with, tell the operator what
 it asks for, and wait. In an autonomous session, note it on the issue, leave the issue open and stop. MUST
@@ -30,36 +30,40 @@ When it says that `blindMaxStories` is reached, `remove` a story whose pull requ
 from that story's own project. A later `start` goes on from its record. Where there is none, tell the operator
 which stories hold the places, and wait.
 
-## 2. Collect, and read both reports
+## 2. Read both reports, then collect
 
-`collect <story id>` puts both agents' commits on this branch, and prints where their reports are. File each
-follow-up they name. Then, by the status of each:
+`wait` prints where the reports are. File each follow-up they name. Then, by the status of each:
 
-- **`done`**, both: go to § 3.
-- **`needs a decision`.** Put the question and its options to the operator. In an autonomous session it goes
-  into a note, and the issue stays open. An answer that says how the text is to be read, or changes it, goes
-  into the specification, as below, because the other agent and the reviewer have to read it the same way. Any
-  other answer goes to the agent that asked, with `send <story id> <agent> <file> --operator`.
-- **`blocked`**, by something the contract commit lacks, such as a package or a test runner that does not start:
-  repair it, as below. By anything else: note it on the issue, and report to the operator.
+- **`needs a decision`.** Collect nothing yet: a changed specification is pushed for its review, and whatever
+  this branch holds is pushed with it. Put the question and its options to the operator. In an autonomous
+  session it goes into a note, and the issue stays open. An answer that says how the text is to be read, or
+  changes it, goes into the specification, as below, because the other agent and the reviewer have to read
+  it the same way. Any other answer goes to the agent that asked, with
+  `send <story id> <agent> <file> --operator`.
+- **`blocked`**, by something the clone lacks, such as a package or a test runner that does not start: repair
+  it, as below. By anything else: note it on the issue, and report to the operator.
 - **No report:** send the agent on with `send`, which counts as a round unless its run failed.
+- **`done`**, both: `collect <story id>` puts both agents' commits on this branch. Go to § 3.
 
-Then `wait` and `collect` again.
+After each of the first three, `wait` again, and start this section again.
 
-**To change what both work from,** commit it on this branch, and run `amend <story id> <commit>...` with each
-of those commits. It gives them to both agents, and tells both to go on from them. No message can: each clone
-holds the old files, and an agent goes by its files. Where `amend` refuses and does not say what mends it,
-report to the operator.
+**To change what both work from,** commit it on this branch, and run `amend <story id> <file>...`. It gives both
+agents the specification and each file you name, and tells both to go on from them. No message can: each clone
+holds the old files, and an agent goes by its files.
 
-- A specification changes through the `specify` skill § 9, its new approval included. Write a settled reading
-  beside the contract it settles, and name the criterion.
-- A signature changes in the specification alone. The `implementer` then changes its file, which by now holds
-  code that the `test-writer` may not see.
-- A repair of the setup changes the manifest, the lockfile or the runner's configuration, and no test or code.
+- **The specification** changes through the `specify` skill § 9, its new approval included. Write a settled
+  reading beside the contract it settles, and name the criterion. Name in `amend` each decision record or
+  feature's spec that changed with it.
+- **A signature** changes in the specification alone. The `implementer` then changes its file, which holds code
+  that the `test-writer` may not see.
+- **A repair of the setup** changes the manifest, the lockfile or the runner's configuration, and no test or
+  code. `collect` first, so that the repair keeps each package an agent has added, and push nothing.
+
+Where `amend` refuses and does not say what mends it, report to the operator.
 
 ## 3. Run the joined tests
 
-Run the planned tests and the unit tests here. Keep the result of the first run in `.scratch/`, since it is
+Run the planned tests, the fitness functions and the unit tests here, those that CI runs on a schedule too. Keep the result of the first run in `.scratch/`, since it is
 the only one that no message of yours had touched. Fix nothing yourself. For each failure read the
 criterion, the contract, the test and the code, and pick one:
 
@@ -67,7 +71,7 @@ criterion, the contract, the test and the code, and pick one:
 |---|---|
 | The code breaks the criterion | To the `implementer`: the criterion's id, the input, the result it asks for and the one the code gives. No test code, path or stack trace |
 | The test asks for what no criterion or contract says | To the `test-writer`: the words of the specification the test goes beyond. Nothing of the code |
-| The text can be read both ways, or the agent holds to its reading | Nothing. The operator decides, and their reading goes into the specification, as § 2 says |
+| The text can be read both ways, or the agent holds to its reading | Nothing. The operator decides, and their reading goes into the specification, as § 2 says. Its push shows each agent's work to the other where the repository is public, which both have by now written blind |
 
 Two agents that disagree may both have read the text fairly, so MUST NOT pick a winner on the third row.
 Go to the operator too when you would now blame the side you had cleared of the same failure.
@@ -83,10 +87,10 @@ When every test passes, run `mise run gates:all`, rebase onto `origin/main` and 
 agent could do either. Where the rebase conflicts, merge the two sides yourself, keep what both need, and add
 nothing.
 
-What a red gate names goes to the agent that wrote the file, sent with `--gate`, then `wait`, `collect` and § 3
-again. Its clone never gets the newer `main`, so where that is the cause, say what changed there. `send`
-refuses the round after `rootCauseMaxFixes` (`policy/agent-workflows.json`): give the operator what is still
-red. Go on at the `work` skill § 6.
+What a red gate names goes to the agent that wrote the file, sent with `--gate`, then `wait`, `collect` and
+§ 3 again. Where the cause is a change on `main`, its clone does not hold that yet: give both agents the
+files it came in first, with `amend`. `send` refuses the round after `rootCauseMaxFixes`
+(`policy/agent-workflows.json`): give the operator what is still red. Go on at the `work` skill § 6.
 
 ## 5. What changes in the rest of the `work` skill
 
@@ -100,6 +104,7 @@ red. Go on at the `work` skill § 6.
   code or test, although the `open-pr` skill § 6 has its session push the fix. Find the cause, and send it
   to the agent that wrote the file: a check's with `--gate`, the operator's with `--operator`. A request that
   changes what the story does changes the specification first, as § 2 says. Then § 3 and § 4 again, and push.
+  Where the containers were removed, `start` brings them back, with the specification as it now stands.
 - **§ 8, the close.** After the merge, `node scripts/blind-agents.mjs remove <story id>`, run in the primary
   checkout, deletes the containers. They stay until then, because a review can still send either agent back.
   What it says an agent still holds is by then a leftover, which `--discard` drops. When it says there are no

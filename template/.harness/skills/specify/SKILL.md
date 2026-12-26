@@ -130,7 +130,8 @@ Mark each new decision record accepted. Commit it with the two lines the script 
 else, in a commit whose message names the review. Then write each contract of step 4 as the file that
 will hold it, with no behaviour behind it, and commit those files on their own. In that commit put what a
 test needs to run and fail there: in a codebase that has none yet, the manifest, the test runner, the
-mutation tool with its setup, and the tool of each fitness function. Run the runner once. Both agents start from this commit, so what is missing in
+mutation tool with its setup. For each fitness function, put its tool there, and the task and the CI step or
+schedule that will run it. Run the runner once. Both agents start from this commit, so what is missing in
 it each would add in its own way.
 
 Any later change to the specification needs a new approval. Change it, set its status to `Draft`, have

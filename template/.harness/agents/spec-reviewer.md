@@ -32,10 +32,10 @@ Run every check that the scope the parent passed names:
    reproducing test was committed before its fix. No harness selftest is listed. Each test this change
    lists asserts what its criterion and the contract say, and no more.
    Where the parent says the story was worked blind,
-   `git log --cherry-pick --left-only --name-only --format=%h refs/blind/<story id>/implementer...refs/blind/<story id>/test-writer`
+   `git log --left-only --invert-grep --grep=^Blind-Amend: --name-only --format=%h refs/blind/<story id>/implementer...refs/blind/<story id>/test-writer`
    lists what the implementer changed, and no listed test is there. With `--right-only` it lists what the
    test-writer changed: nothing but tests, fitness functions, what they load and the list. An agent that
-   wrote both sides has checked only itself. A reading the operator settled is in the specification, or
+   wrote both sides has checked only itself. It leaves out what the session gave both. A reading the operator settled is in the specification, or
    the parent passes it, and a test may assert it.
 4. **Tests** (every scope). The full suite is green in the output the parent passed; rerun
    `mise run gates:all` when that output is missing or older than the head. A feature adds every fitness
