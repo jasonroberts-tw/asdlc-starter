@@ -39,7 +39,7 @@
  * THE ROUNDS BETWEEN THE TWO ARE COUNTED HERE, not in a prompt, because two agents that disagree can go
  * on without end. A round opens with the first message after a `collect`. `send` refuses the round
  * after `blindMaxRounds` (`policy/agent-workflows.json`), and the operator then decides. A reviewer's
- * gaps go in with `--review`, counted apart, which `reviewMaxRounds` bounds. `--operator` carries the
+ * gaps, and what a red gate names, go in with `--review`, counted apart, which `reviewMaxRounds` bounds. `--operator` carries the
  * operator's own decision, is not counted, and is kept word for word in the story's record. Nor is a
  * message counted that tells an agent to mend commits `collect` could not take, once between two collects, or one that sends on a
  * run that failed: neither is a disagreement.
@@ -125,7 +125,9 @@ class Refusal extends Error {
 
 function dockerRaw(args, { input, env, encoding = 'utf8' } = {}) {
   const r = spawnSync(process.env.BLIND_AGENTS_DOCKER || 'docker', args, { input, encoding, env: { ...process.env, ...env }, maxBuffer: 1024 * 1024 * 1024 })
-  if (r.error) throw new Refusal(`docker could not start (${r.error.message}). The blind agents each run in a container: start Docker on this machine, and run this again.`)
+  // The dev container sets REPO_WORKSPACE, and holds no docker.
+  if (r.error && process.env.REPO_WORKSPACE) throw new Refusal('this is the dev container, which has no Docker, so no blind agent can run here. `blind-story.md` of the `work` skill says how a story goes on.')
+  if (r.error) throw new Refusal(`docker could not start (${r.error.message}). The blind agents each run in a container. Ask the operator to start Docker on this machine, and run this again. Do not build the story without it.`)
   return r
 }
 function docker(args, options) {
@@ -489,7 +491,10 @@ function launch(at, state, agent, text, key) {
   const container = at.name(agent)
   const { session } = state.agents[agent]
   const known = insideOk(container, '[ -n "$(find .claude/projects -name "$1.jsonl" 2>/dev/null)" ]', [session], HOME)
-  inside(container, 'cat > message.md && rm -f exit began', [], { dir: RUN, input: known || text === state.brief ? text : `${state.brief}\n\n${text}` })
+  // Said here and not in the brief, so that no session forgets it: each agent's prompt goes by it.
+  const other = AGENTS.find((name) => name !== agent)
+  const opening = `You are the \`${agent}\` of story ${at.story}, in a container of your own. The \`${other}\` works beside you, on the same story in another container.\n\n${state.brief}`
+  inside(container, 'cat > message.md && rm -f exit began', [], { dir: RUN, input: known ? text : text === state.brief ? opening : `${opening}\n\n${text}` })
   const env = { ...telemetry(at, agent), ...(process.env.ANTHROPIC_MODEL ? { ANTHROPIC_MODEL: process.env.ANTHROPIC_MODEL } : {}) }
   // `-e NAME` alone takes the value from docker's own environment, so no command line holds the credential.
   const flags = ['-d', ...Object.entries(env).flatMap(([name, value]) => ['-e', `${name}=${value}`]), ...Object.keys(key).flatMap((name) => ['-e', name])]

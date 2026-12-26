@@ -307,6 +307,23 @@ function appKey(root) {
   return [['warn', 'github', probe, `${dir} holds ${keys.length} .pem file(s), where it must hold the App's one private key`, 'put the key there, as `.devcontainer/README.md` says, or open pull requests from the dev container; one opened here with plain `gh` is the operator\'s own, which the operator cannot approve']]
 }
 
+/**
+ * Whether a story can be worked by two agents blind to each other, which `scripts/blind-agents.mjs` runs
+ * in containers on this machine: Docker answers, and there is something for them to sign in with. Asked
+ * only where a story can start at all. A session that found neither would otherwise stop at its first
+ * story, after the operator had approved the design. It asks whether a credential is named, and never
+ * runs the command that prints one, which may ask a person to unlock it.
+ */
+function blindAgents(root) {
+  if (!hasApp(root) || reviewMode(root) !== 'approval') return []
+  const answers = 'Docker answers, so a story\'s two blind agents can run on this machine'
+  const docker = sh(process.env.BLIND_AGENTS_DOCKER || 'docker', ['version', '--format', '{{.Server.Version}}'], { timeout: 10_000 })
+  if (!docker.ok) return [['warn', 'blind agents', answers, docker.missing ? 'docker is not installed' : 'docker is installed and does not answer', 'install and start Docker; without it a session stops before it builds a story']]
+  const signIn = 'a story\'s two blind agents have something to sign in with'
+  if (['BLIND_AGENT_CREDENTIAL_COMMAND', 'ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN'].some((key) => process.env[key])) return [['ok', 'blind agents', answers], ['ok', 'blind agents', signIn]]
+  return [['ok', 'blind agents', answers], ['warn', 'blind agents', signIn, 'none of BLIND_AGENT_CREDENTIAL_COMMAND, ANTHROPIC_API_KEY and CLAUDE_CODE_OAUTH_TOKEN is set', 'set one, as the header of `scripts/blind-agents.mjs` says']]
+}
+
 export function probes(root = ROOT, { container = false } = {}) {
   const results = personProbes(root, { container })
   const say = (status, area, probe, detail, fix) => results.push([status, area, probe, detail, fix])
@@ -348,7 +365,7 @@ export function probes(root = ROOT, { container = false } = {}) {
 
   const trunk = trunkRules(root)
   results.push(...(Array.isArray(trunk[0]) ? trunk : [trunk]))
-  if (!container) results.push(...securityUpdates(root), ...appKey(root))
+  if (!container) results.push(...securityUpdates(root), ...appKey(root), ...blindAgents(root))
 
   // The product's own probe, bounded, because this runs at every container start. A warning and
   // never a fail, as for another package directory: the product's own gates fail by name.
@@ -429,12 +446,16 @@ async function selftest() {
     // The image's package database: every package is installed but the ones STUB_DPKG_MISSING names.
     writeFileSync(join(bin, 'dpkg-query'), '#!/bin/sh\nfor last; do :; done\ncase " $STUB_DPKG_MISSING " in *" $last "*) echo "dpkg-query: no packages found matching $last" >&2; exit 1 ;; esac\nprintf "install ok installed"\n', { mode: 0o755 })
     writeFileSync(join(bin, 'git'), `#!/bin/sh\n[ "$1" = --version ] && [ -n "$STUB_GIT_VERSION" ] && { echo "git version $STUB_GIT_VERSION"; exit 0; }\nexec "${realGit}" "$@"\n`, { mode: 0o755 })
+    writeFileSync(join(bin, 'docker'), '#!/bin/sh\n[ "$1" = version ] || exit 64\n[ -n "$STUB_DOCKER_DOWN" ] && { echo "Cannot connect to the Docker daemon" >&2; exit 1; }\necho 29.1.0\n', { mode: 0o755 })
     // `gh api <endpoint>` answers a JSON body on stdout, or anything else on stderr with an exit code.
     writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncase "$2" in */protection) out=$STUB_GH_PROTECTION ;; */automated-security-fixes) out=$STUB_GH_DEPENDABOT ;; *) out=$STUB_GH_RULES ;; esac\ncase "$out" in [[{]*) printf '%s' "$out" ;; *) printf '%s\\n' "$out" >&2; exit "\${STUB_GH_EXIT:-1}" ;; esac\n`, { mode: 0o755 })
     const env = {
       ...process.env, PATH: [bin, dirname(process.execPath), '/usr/bin', '/bin'].join(delimiter), GIT_CONFIG_GLOBAL: join(root, '.gitconfig'), GIT_CONFIG_SYSTEM: '/dev/null', SHELL: join(bin, 'login-shell'),
       STUB_GH_RULES: JSON.stringify([CHECK, REVIEW]), STUB_GH_PROTECTION: 'gh: Branch not protected (HTTP 404)', STUB_GH_DEPENDABOT: '{"enabled":true,"paused":false}',
+      // Names a command that leaves a file when it runs: the doctor asks whether one is named, and runs none.
+      BLIND_AGENT_CREDENTIAL_COMMAND: `touch "${join(root, 'credential-command-ran')}"`,
     }
+    for (const key of ['ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'BLIND_AGENTS_DOCKER', 'STUB_DOCKER_DOWN']) delete env[key]
     for (const key of Object.keys(env)) if (key.startsWith('GIT_') && !key.startsWith('GIT_CONFIG_')) delete env[key]
     const git = (...args) => spawnSync('git', ['-C', root, ...args], { env, encoding: 'utf8' })
     git('init', '--quiet')
@@ -529,16 +550,25 @@ async function selftest() {
     assert.deepEqual(lines(r), [])
     assert.match(r.stdout, /ok +github: a new push dismisses an approval/)
   })
+  test('the command that prints the credential is never run', () => {
+    let ran
+    fixture((f) => { app(f, 1); ran = join(f.root, 'credential-command-ran') })()
+    assert.equal(existsSync(ran), false)
+  })
   test('control: an App whose one key is on this machine gets every probe ok; in `solo`, and in the container, the key is not asked for', () => {
     const held = fixture((f) => app(f, 1))()
     assert.equal(held.status, 0, held.stdout + held.stderr)
     assert.deepEqual(lines(held), [])
     assert.match(held.stdout, /ok +github: this machine holds the GitHub App's key/)
     assert.match(held.stdout, /ok +github: a new push dismisses an approval on a pull request into `main`/)
+    assert.match(held.stdout, /ok +blind agents: Docker answers[\s\S]*ok +blind agents: a story's two blind agents have something to sign in with/)
     const solo = fixture((f) => { app(f, 0); mode(f.root, 'solo'); f.env.STUB_GH_RULES = JSON.stringify([CHECK]) })()
     assert.equal(lines(solo).length, 1, solo.stdout)
     assert.match(lines(solo)[0], /warn github: the operator can approve a story's design.* -- `reviewMode` is `solo`/)
     assert.doesNotMatch(solo.stdout, /the GitHub App's key/)
+    // Neither starts a story, or has a Docker, so neither is asked for one.
+    assert.doesNotMatch(solo.stdout, /blind agents/)
+    assert.doesNotMatch(fixture((f) => { app(f, 0); f.env.STUB_DOCKER_DOWN = '1' })('--container').stdout, /blind agents/)
     const inContainer = fixture((f) => app(f, 0))('--container')
     assert.deepEqual(lines(inContainer), [])
     assert.doesNotMatch(inContainer.stdout, /this machine holds the GitHub App's key/)
@@ -547,6 +577,9 @@ async function selftest() {
     ['a project with no App', ({ root }) => { mkdirSync(join(root, 'policy'), { recursive: true }); writeFileSync(join(root, 'policy/tool-settings.json'), JSON.stringify({ githubAppId: '' })) }, /warn github: the operator can approve a story's design.* -- this project has no App, so no new story can start; fix: `\.devcontainer\/README\.md`/, 0],
     ['an App, and a ruleset that keeps an approval after a push', (f) => { app(f, 1); f.env.STUB_GH_RULES = JSON.stringify([CHECK, { type: 'pull_request', parameters: { required_approving_review_count: 1, dismiss_stale_reviews_on_push: false } }]) }, /warn github: a new push dismisses an approval on a pull request into `main` -- no rule it could read says so.*; fix: in `main`'s ruleset/, 0],
     ['an App, and no key on this machine', (f) => app(f, 0), /warn github: this machine holds the GitHub App's key, so a session here can open a pull request as the App -- .*keys holds 0 \.pem file\(s\), where it must hold the App's one private key; fix: put the key there/, 0],
+    ['an App, and no docker', (f) => { app(f, 1); f.env.BLIND_AGENTS_DOCKER = join(f.root, 'no-docker') }, /warn blind agents: Docker answers, .* -- docker is not installed; fix: install and start Docker/, 0],
+    ['an App, and a Docker that does not answer', (f) => { app(f, 1); f.env.STUB_DOCKER_DOWN = '1' }, /warn blind agents: Docker answers, .* -- docker is installed and does not answer/, 0],
+    ['an App, and nothing the blind agents could sign in with', (f) => { app(f, 1); delete f.env.BLIND_AGENT_CREDENTIAL_COMMAND }, /warn blind agents: a story's two blind agents have something to sign in with -- none of BLIND_AGENT_CREDENTIAL_COMMAND, ANTHROPIC_API_KEY and CLAUDE_CODE_OAUTH_TOKEN is set/, 0],
     ['an App, and two keys on this machine', (f) => app(f, 2), /warn github: this machine holds the GitHub App's key.* -- .*keys holds 2 \.pem file\(s\)/, 0],
     ['a git older than the floor', ({ env }) => { env.STUB_GIT_VERSION = '2.19.9' }, /fail toolchain: git is 2\.20\.0 or later -- git is 2\.19\.9/],
     ['no mise', ({ root }) => rmSync(join(root, '.stub-bin/mise')), /fail toolchain: mise is installed/],

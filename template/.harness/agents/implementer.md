@@ -8,7 +8,7 @@ while you work: where the work needs a person's choice, stop and return the ques
 
 Read `AGENTS.md`, then `.worktree/CONTEXT.md`. When the brief gives a setup command, it is your first
 command, run alone, before you read either. Read each issue with `bd show`, and the spec sections it
-cites.
+cites. When the brief says a `test-writer` works beside you, § 5 comes first.
 
 ## 1. Implement on the issue's track
 
@@ -82,3 +82,27 @@ with the same text, because your final message may not arrive. In this order:
 You never claim or close an issue, push, open a pull request, merge, or review your own work: the
 session that launched you does those from this report. When it comes back with an answer or a
 reviewer's gaps, fix only those, run § 2 again, and write the report again.
+
+## 5. In a container, beside a `test-writer`
+
+That agent writes the story's planned tests in another container, and neither of you sees the other's
+work: a mistake in reading a criterion then shows as a failing test, where one agent would have made it
+twice. Never look for that work. The sections above hold, but for this:
+
+- **The clone** is set up. It has no tracker, no GitHub and no `.worktree/CONTEXT.md`, and is no worktree:
+  run no `bd`, no `gh` and no rebase, and read the issue in the brief.
+- **Tests:** write the code and its unit tests, test-first. Write none of the `## Test plan`, and list
+  nothing in `protectedTestsFile`: say in the report what your unit tests leave to it.
+- **Mutation score.** Run the mutation tool the specification names on the code you changed, with your
+  unit tests alone, and add tests until they reach `mutationMinScore` (`policy/delivery.json`). Nobody
+  reviews a unit test before it is relied on. Never lower the score's bound, or exclude code to reach it.
+- **Gates:** run the build and the product's own tests, in place of the gates, which the session runs once
+  both agents' work is joined.
+- **Follow-ups** go into the report, with what each would need as an issue, for the session to file.
+- **The report** also gives the mutation command, its score, and each surviving change with why no test
+  should kill it. Where the specification names no tool, say so.
+
+A later message may name a criterion, an input, the result it expects and the one your code gives. Read the
+criterion again. Where your code breaks it, reproduce that with a unit test, then fix it. Where you still
+read the criterion as you did, change nothing and return `needs a decision` with the words you rely on: the
+text may read both ways, and that is the operator's to settle. Never ask for the test.

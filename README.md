@@ -40,11 +40,23 @@ their own.
 ### Implementation without supervision
 
 The `work` skill checks an issue's premise with the operator and claims it, then hands the
-implementation to the `implementer` agent. The agent works test-first on the issue's track, runs the
+implementation to the `implementer` agent, or for a story to two agents. The `implementer` works test-first on the issue's track, runs the
 gates and returns a report. It cannot ask a question while it works. So where a choice is a person's,
 it stops and returns the question with its options, instead of picking an answer nobody made. The
 session then reviews, integrates and closes the issue. The agent never opens a pull request, merges or
 closes anything.
+
+### Tests written blind to the code
+
+An agent that writes a story's tests and then its code can misread a criterion once and put the mistake in
+both, and the suite is green. So two agents take each story at the same time. The `implementer` writes the
+code, and the `test-writer` writes the acceptance tests from the approved specification. Worktrees of one
+repository share their commits, so `blind-agents.mjs` runs each agent in a container of its own, and
+proves that neither can read the other's before it starts them. When the joined tests fail, the session
+decides whether the code or the test broke the specification. It tells that agent the criterion and the results, and
+never shows it the other's work. After a set number of rounds, or where the text can be read both ways, the
+operator decides. One agent still writes both in a sweep of `fan-out-work`, and inside the dev container,
+which has no Docker. The pull request says so.
 
 ### Review in a fresh context
 

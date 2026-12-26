@@ -138,7 +138,7 @@ function suite() {
     mkdirSync(join(stub, 'do'), { recursive: true })
     writeFileSync(join(dir, 'brief.md'), 'Build the story.\n')
     const base = { ...SCRATCH_GIT_ENV, STUB_DIR: stub, STUB_BIN: bin, BLIND_AGENTS_DOCKER: join(bin, 'docker'), ANTHROPIC_API_KEY: 'sk-ant-secret', TMPDIR: stub }
-    for (const key of ['BLIND_AGENT_CREDENTIAL_COMMAND', 'CLAUDE_CODE_OAUTH_TOKEN', 'BLIND_AGENTS_IMAGE', 'ANTHROPIC_MODEL']) delete base[key]
+    for (const key of ['BLIND_AGENT_CREDENTIAL_COMMAND', 'CLAUDE_CODE_OAUTH_TOKEN', 'BLIND_AGENTS_IMAGE', 'ANTHROPIC_MODEL', 'REPO_WORKSPACE']) delete base[key]
     // Not spawnSync, which would hold up every other case that runs beside this one.
     const run = (args, env = {}) => new Promise((done) => {
       const child = spawn(process.execPath, [join(story, 'scripts/blind-agents.mjs'), ...args], { cwd: story, env: { ...base, ...env }, stdio: ['ignore', 'pipe', 'pipe'] })
@@ -174,8 +174,8 @@ function suite() {
       assert.equal(git(join(home, 'repo'), 'remote'), '')
       assert.deepEqual(git(join(home, 'repo'), 'for-each-ref', '--format=%(refname)').split('\n'), [`refs/heads/${BRANCH}`, 'refs/remotes/origin/main'])
       const call = readFileSync(join(home, 'run/call-1'), 'utf8')
-      assert.match(call, /^mode=new\nkey=sk-ant-secret token=\nendpoint=http:\/\/collector:4318\/(implementer|test-writer)\nBuild the story\.\n$/)
-      assert.ok(call.includes(`4318/${agent}\n`))
+      assert.match(call, /^mode=new\nkey=sk-ant-secret token=\nendpoint=http:\/\/collector:4318\/(implementer|test-writer)\nYou are the `(implementer|test-writer)` of story demo-1\.1, .*\n\nBuild the story\.\n$/)
+      assert.ok(call.includes(`4318/${agent}\nYou are the \`${agent}\` of`))
       assert.ok(!existsSync(join(home, 'repo/.blind-probe')), 'the planted word was left behind')
       assert.equal(git(join(home, 'repo'), 'fsck', '--unreachable', '--no-reflogs', '--no-progress'), '', 'the planted object was left behind')
       assert.equal(readFileSync(join(home, 'npm.log'), 'utf8').trim(), join(realpathSync(home), 'repo'))
@@ -238,6 +238,7 @@ function suite() {
     await s.refused(['start', 'other-9', '--brief', s.brief], /on agent\/demo-1\.1-build\. Run it in the story's worktree/)
     await s.refused(['start', STORY, '--brief', s.brief], /Docker is not running.*start Docker/, 1, { STUB_DOCKER_DOWN: '1' })
     await s.refused(['start', STORY, '--brief', s.brief], /docker could not start/, 1, { BLIND_AGENTS_DOCKER: '/no/such/docker' })
+    await s.refused(['start', STORY, '--brief', s.brief], /this is the dev container/, 1, { BLIND_AGENTS_DOCKER: '/no/such/docker', REPO_WORKSPACE: '/workspaces/x' })
     await s.refused(['start', STORY, '--brief', s.brief], /nothing to sign in with/, 1, { ANTHROPIC_API_KEY: '' })
     await s.refused(['start', STORY, '--brief', s.brief], /printed no credential/, 1, { BLIND_AGENT_CREDENTIAL_COMMAND: 'false' })
     writeFileSync(join(s.story, 'loose'), '')

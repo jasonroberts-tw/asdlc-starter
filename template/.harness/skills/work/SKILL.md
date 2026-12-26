@@ -1,6 +1,6 @@
 ---
 name: work
-description: Work one or more issues from the task store end to end - verify the premise, claim, have a story's design approved, hand the implementation to the implementer agent, review it in a fresh context, integrate and close. Use when asked to work, pick up or finish an issue. It ends in a pull request; say 'via-merge' to merge to local main and push nothing instead
+description: Work one or more issues from the task store end to end - verify the premise, claim, have a story's design approved, hand the implementation to the implementer agent and a story's planned tests to the test-writer, review it in a fresh context, integrate and close. Use when asked to work, pick up or finish an issue. It ends in a pull request; say 'via-merge' to merge to local main and push nothing instead
 ---
 
 # Work an issue with beads
@@ -85,7 +85,11 @@ Then, unless the feature was approved whole, a story whose specification at the 
 `Design approved` goes to the `specify` skill, here in its worktree. It returns once the operator has
 approved the design, with the story's draft pull request open.
 
-## 4. Hand it to the implementer
+## 4. Hand it over
+
+A story whose own specification is approved and plans an automated test is worked by two agents, blind to
+each other. Read `blind-story.md` beside this file, and follow it in place of the rest of this step and of § 5.
+Every other issue goes to one agent.
 
 Launch the `implementer` agent from the worktree, so that it starts there, and do not implement beside
 it: two writers in one worktree overwrite each other. Brief it with:
@@ -119,8 +123,8 @@ own, by its id.
 
 Hand the `spec-reviewer` agent the scope (story, defect, small change or harness task), the issue
 id, the paths of the specification and the feature's spec when there are any, the head commit, the
-diff range `origin/main...HEAD` and the report's gate results.
-Withhold the rest of that report, because a reviewer who reads the implementer's reasoning inherits its
+diff range `origin/main...HEAD` and the report's gate results. For a story worked blind,
+`blind-story.md` § 5 adds to this and says who makes the fixes. Withhold the rest of a report, because a reviewer who reads the implementer's reasoning inherits its
 blind spots.
 
 Each gap it reports carries a severity, which decides what happens next. The implementer makes the
@@ -150,7 +154,9 @@ operator goes into a note on the issue, and the issue stays open.
 
 - **`via-pr`, or no route named.** Use the `open-pr` skill, naming the `spec-reviewer` as the
   review that read this change, and wait for it. For a story it takes the draft pull request out of draft
-  with a new body, which names the review that approved the design. The body carries the report's `## For the Template`
+  with a new body, which names the review that approved the design, and opens with the story's planned tests,
+  each with its criterion, because the operator approves them in this review. Where the story was not worked
+  blind, it says that one agent wrote the tests and the code. The body carries the report's `## For the Template`
   draft, when there is one, and the operator files it.
 - **`via-merge`**, in the operator's own words only, and never for a story whose design was approved on
   its pull request, which has to carry it. Merge to local `main` and push nothing. Tell
@@ -160,7 +166,7 @@ operator goes into a note on the issue, and the issue stays open.
 ## 8. Close with a reason
 
 Once integration is complete (PR merged or local main merged), close the issue with a reason that names the pull request or commit SHA, passed with `bd close <id> --reason-file <file>`. 
-A story's reason also says what was done, and what, if anything, was deferred. When it was its
+A story's reason also says what was done, and what, if anything, was deferred. For one worked blind, `blind-story.md` § 5 says how its containers go. When it was its
 feature's last open story, the `review-feature` skill runs next.
 
 If you stopped for any other reason (e.g. failure, blocked) the issue stays open, with a note
