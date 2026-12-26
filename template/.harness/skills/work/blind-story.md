@@ -19,7 +19,7 @@ yourself, and never tell one what the other wrote.
 Until every planned test has passed, push neither agent's work, and run no server from this worktree while an
 agent works: an agent can reach both.
 
-When `start` says that Docker does not run, or that there is nothing to sign in with, tell the operator what
+When `start` says that Docker does not answer, or that there is nothing to sign in with, tell the operator what
 it asks for, and wait. In an autonomous session, note it on the issue, leave the issue open and stop. MUST
 NOT go on without the containers on your own, because nothing in the result would show that one agent had
 checked itself. Three cases do go on without them, as the `work` skill § 4 hands over any other issue: the dev

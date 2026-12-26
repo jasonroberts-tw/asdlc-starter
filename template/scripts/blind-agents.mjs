@@ -155,7 +155,7 @@ const insideOk = (container, script, args = [], dir = REPO) => dockerRaw(execArg
 
 function requireDocker() {
   const r = dockerRaw(['version', '--format', '{{.Server.Version}}'])
-  if (r.status !== 0) throw new Refusal(`Docker is not running: ${String(r.stderr).trim().split('\n')[0]}. The blind agents each run in a container. Ask the operator to start Docker, and run this again. Do not build the story without it.`)
+  if (r.status !== 0) throw new Refusal(`Docker does not answer: ${String(r.stderr).trim().split('\n')[0]}. The blind agents each run in a container. Ask the operator to start Docker, or to let this session reach it, and run this again. Do not build the story without it.`)
 }
 /** What `docker inspect` says, or null where there is no such thing. Any other failure is a refusal: it is no sign that nothing is there. */
 function look(args) {

@@ -237,7 +237,7 @@ function suite() {
     const s = scratch()
     await s.refused(['start', STORY], /usage: start/, 2)
     await s.refused(['start', 'other-9', '--brief', s.brief], /on agent\/demo-1\.1-build\. Run it in the story's worktree/)
-    await s.refused(['start', STORY, '--brief', s.brief], /Docker is not running.*start Docker/, 1, { STUB_DOCKER_DOWN: '1' })
+    await s.refused(['start', STORY, '--brief', s.brief], /Docker does not answer: Cannot connect.*start Docker, or to let this session reach it/, 1, { STUB_DOCKER_DOWN: '1' })
     await s.refused(['start', STORY, '--brief', s.brief], /docker could not start/, 1, { BLIND_AGENTS_DOCKER: '/no/such/docker' })
     await s.refused(['start', STORY, '--brief', s.brief], /this is the dev container/, 1, { BLIND_AGENTS_DOCKER: '/no/such/docker', REPO_WORKSPACE: '/workspaces/x' })
     await s.refused(['start', STORY, '--brief', s.brief], /nothing to sign in with/, 1, { ANTHROPIC_API_KEY: '' })
