@@ -76,10 +76,12 @@ criterion, the contract, the test and the code, and pick one:
 Two agents that disagree may both have read the text fairly, so MUST NOT pick a winner on the third row.
 Go to the operator too when you would now blame the side you had cleared of the same failure.
 
-Send with `send <story id> <agent> <file>`, then `wait`, `collect` and run the tests again. `send` counts the
+Send with `send <story id> <agent> <file>`, then `wait`, `collect` and run the tests again. Name no commit
+in a message, because `collect` gave each one a new id that the agent does not have. `send` counts the
 rounds, and refuses the one after `blindMaxRounds` (`policy/agent-workflows.json`). Then give the operator a
 table: for each test still failing, the criterion, what the test expects, what the code does, and what you
-decided in each round. They may choose a side, change the specification, or let the implementer see the test.
+decided in each round. They may choose a side, change the specification, or let the implementer see the
+test.
 
 ## 4. Gate
 
