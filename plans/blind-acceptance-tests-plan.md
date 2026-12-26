@@ -183,6 +183,9 @@ The root `README.md` changes too, and so do the `work` and `specify` cases of th
   - A clone with a stale lock or an unfinished merge blocked every command.
   - `wait` and `collect` read as success after an `amend` that was cut short.
   - An agent's own edit of the specification reached the branch, and from there the other agent.
+- **A fourth review found two faults in those fixes,** and each now has a test as well:
+  - Where the specification had changed since the discard, the new `start` gave the old text to the agent whose work was lost.
+  - A later `start` told the session to pick the very change that `collect` had left out.
 - **The script lists what each agent changed,** with `changed`. The reviewer had gone by a line in the commit message, which an agent can write.
 - **`amend` counts no round.** A session could put a message into a file and give that. The branch and the story's record then hold it, and no more stops it.
 - **`wait` brings the reports out,** so that a question goes to the operator, and a changed specification to its review, before the branch holds either agent's work.
