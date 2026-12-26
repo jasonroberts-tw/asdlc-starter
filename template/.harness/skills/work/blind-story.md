@@ -49,7 +49,8 @@ After each of the first three, `wait` again, and start this section again.
 
 **To change what both work from,** commit it on this branch, and run `amend <story id> <file>...`. It gives both
 agents the specification and each file you name, and tells both to go on from them. No message can: each clone
-holds the old files, and an agent goes by its files.
+holds the old files, and an agent goes by its files. Give the command as long as `wait`, because it may install
+packages in both clones.
 
 - **The specification** changes through the `specify` skill § 9, its new approval included. Write a settled
   reading beside the contract it settles, and name the criterion. Name in `amend` each decision record or

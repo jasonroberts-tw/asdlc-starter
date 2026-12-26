@@ -177,6 +177,13 @@ The root `README.md` changes too, and so do the `work` and `specify` cases of th
 - **The script tells each agent which of the two it is,** ahead of the brief. The `implementer` prompt goes by that, so no session can forget to say it.
 - **What a red gate or a failing check names goes in with `--gate`.** It is no disagreement between the agents, and counting it as a reviewer's round would leave the reviewer fewer. `rootCauseMaxFixes` bounds it.
 - **The script has one more command, `amend`.** It gives both agents the specification, and any file named, as the story's branch has them. A fresh review found that nothing else could. A message left the old file in each clone, and a restart went back to the old contract. It first took commits, as patches. A second review found that a patch shows what lies beside a change, and does not apply where an agent's own work does. So it gives whole files, and refuses one that an agent changed. A package manifest is given all the same, which shows the other agent the packages added.
+- **A third review found five faults in `amend` and what it shares with the other commands.** All were reproduced, and each now has a test that fails without its fix:
+  - With a real Docker, a lost container could not be told from its network, so nothing of the other agent's could be collected. The stub had hidden that.
+  - After work was discarded, a new `start` gave back the specification and no other file that `amend` had given.
+  - A clone with a stale lock or an unfinished merge blocked every command.
+  - `wait` and `collect` read as success after an `amend` that was cut short.
+  - An agent's own edit of the specification reached the branch, and from there the other agent.
+- **The script lists what each agent changed,** with `changed`. The reviewer had gone by a line in the commit message, which an agent can write.
 - **`amend` counts no round.** A session could put a message into a file and give that. The branch and the story's record then hold it, and no more stops it.
 - **`wait` brings the reports out,** so that a question goes to the operator, and a changed specification to its review, before the branch holds either agent's work.
 - **A reading the operator settles goes into the specification,** and through its new approval. Telling only the agent that asked left the other, and the reviewer, with the text that reads two ways.

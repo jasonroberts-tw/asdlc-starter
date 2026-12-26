@@ -32,11 +32,11 @@ Run every check that the scope the parent passed names:
    reproducing test was committed before its fix. No harness selftest is listed. Each test this change
    lists asserts what its criterion and the contract say, and no more.
    Where the parent says the story was worked blind,
-   `git log --left-only --invert-grep --grep=^Blind-Amend: --name-only --format=%h refs/blind/<story id>/implementer...refs/blind/<story id>/test-writer`
-   lists what the implementer changed, and no listed test is there. With `--right-only` it lists what the
-   test-writer changed: nothing but tests, fitness functions, what they load and the list. An agent that
-   wrote both sides has checked only itself. It leaves out what the session gave both. A reading the operator settled is in the specification, or
-   the parent passes it, and a test may assert it.
+   `node scripts/blind-agents.mjs changed <story id>` lists what each agent changed, without what the
+   session gave both. The implementer changed no listed test. The test-writer changed nothing but tests,
+   fitness functions, what they load and the list. An agent that wrote both sides has checked only
+   itself. A reading the operator settled is in the specification, or the parent passes it, and a test
+   may assert it.
 4. **Tests** (every scope). The full suite is green in the output the parent passed; rerun
    `mise run gates:all` when that output is missing or older than the head. A feature adds every fitness
    function, and the mutation score of the unit and functional tests on the changed code, with the

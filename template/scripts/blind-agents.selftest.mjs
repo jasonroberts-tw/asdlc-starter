@@ -52,8 +52,10 @@ else if (c === 'network') {
   if (has(n)) fail('name in use')
   mkdirSync(join(box(n), 'home'), { recursive: true }); save(n, { label: o['--label'][0].split('=')[1], networks: [o['--network'][0]], running: true, image: o._[0] })
 } else if (c === 'inspect') {
-  const o = opt(r, ['--format']), n = o._[0], f = o['--format']?.[0] ?? ''
-  if (!has(n)) fail('No such object'); const m = meta(n)
+  const o = opt(r, ['--format', '--type']), n = o._[0], f = o['--format']?.[0] ?? ''
+  // Docker looks for a network of that name too, unless told what to look for.
+  if (!has(n)) { if (!o['--type'] && existsSync(join(S, 'network-' + n))) { if (f) fail('template parsing error: map has no entry for key "State"'); process.exit() } fail('No such container: ' + n) }
+  const m = meta(n)
   if (f.includes('Running')) console.log(m.running); else if (f.includes('Mounts')) console.log(leak === 'mount' ? 1 : 0); else if (f.includes('IPAddress')) console.log(m.networks.map(() => 'at-' + n).join(' ') + ' ')
 } else if (c === 'start') { const m = meta(r[0]); m.running = true; save(r[0], m) }
 else if (c === 'rm') rmSync(box(r.at(-1)), { recursive: true })
@@ -116,7 +118,7 @@ function suite() {
     const dir = join(temp, `case-${++count}`)
     const [primary, stub] = [join(dir, 'primary'), join(dir, 'stub')]
     for (const path of ['scripts/hooks', 'tools/lib', 'policy', '.claude/agents']) mkdirSync(join(primary, path), { recursive: true })
-    for (const file of ['scripts/blind-agents.mjs', 'scripts/doctor.mjs', 'scripts/hooks/_shared.mjs', 'tools/lib/git-env.ts', 'tools/lib/policy.ts']) cpSync(join(TEMPLATE, file), join(primary, file))
+    for (const file of ['scripts/blind-agents.mjs', 'scripts/check-design-approval.mjs', 'scripts/doctor.mjs', 'scripts/hooks/_shared.mjs', 'tools/lib/git-env.ts', 'tools/lib/policy.ts']) cpSync(join(TEMPLATE, file), join(primary, file))
     writeFileSync(join(primary, 'policy/test.json'), JSON.stringify({ specDirectory: 'docs/specs', blindMaxRounds: 2, blindMaxStories: 2, blindAgentMaxMinutes: 1, reviewMaxRounds: 2, rootCauseMaxFixes: 1, beforeApprovalPaths: ['docs/'], ...policy }))
     writeFileSync(join(primary, '.gitignore'), '.scratch/\nnode_modules/\n')
     writeFileSync(join(primary, 'package.json'), '{"type":"module"}')
@@ -410,8 +412,8 @@ function suite() {
     s.does('test-writer', 1, `cd "$HOME/repo"; echo 'export const add = 0' > src/add.mjs; git commit -qam 'Change the contract'\n`)
     await s.ok(['start', STORY, '--brief', s.brief])
     await s.ok(['wait', STORY])
-    await s.refused(['collect', STORY, '--taken', 'test-writer'], /has commits this repository has never held/)
-    await s.refused(['collect', STORY], /`git cherry-pick [0-9a-f]{7}`/)
+    await s.refused(['collect', STORY, '--taken', 'test-writer'], /has commits that no `collect` has asked you to pick by hand/)
+    await s.refused(['collect', STORY], /`git cherry-pick [0-9a-f]{10}`/)
     writeFileSync(join(s.story, 'src/both.mjs'), '')
     git(s.story, 'add', '-A')
     git(s.story, 'commit', '-qm', 'Both, by hand')
@@ -601,7 +603,7 @@ function suite() {
     const report = join(s.primary, `.scratch/blind/${STORY}/implementer-report.md`)
     assert.equal(readFileSync(report, 'utf8'), '**Status:** done\n', '`wait` did not bring the report out')
     commits(s, spec('The sum is a number.', 'Draft'))
-    await s.refused(['amend', STORY], /is not approved at this branch's head/)
+    await s.refused(['amend', STORY], /is not an approved specification at this branch's head/)
     commits(s, { ...spec('The sum of both is a number, and never text.'), 'runner.config': Buffer.from([0xe9, 0, 0x0a]), 'package.json': null, 'tasks.toml': '["product:install"]\n' })
     writeFileSync(join(s.stub, 'do/implementer-2.sh'), `cd "$HOME/repo"; echo '// a number' >> src/add.mjs; git commit -qam 'Give a number'\n`)
     await s.ok(['amend', STORY, 'runner.config', 'package.json', 'tasks.toml'])
@@ -624,8 +626,7 @@ function suite() {
     assert.deepEqual(git(s.story, 'log', '-3', '--format=%s').split('\n'), ['Test it', 'Give a number', 'Build it'])
     assert.equal(s.state().rounds, 0)
     // What `amend` gave is neither agent's work, so it is left out of a list of what each made.
-    const alone = (side) => git(s.story, 'log', side, '--invert-grep', '--grep=^Blind-Amend:', '--format=%s', `refs/blind/${STORY}/implementer...refs/blind/${STORY}/test-writer`)
-    assert.deepEqual([alone('--left-only'), alone('--right-only')], ['Give a number\nBuild it', 'Test it'])
+    assert.equal((await s.ok(['changed', STORY])).stdout, 'implementer:\n  src/add.mjs\ntest-writer:\n  src/add.test.mjs\n')
     await s.ok(['send', STORY, 'implementer', s.message('The sum of both is a number, and never text.')])
     await s.ok(['wait', STORY])
     await s.ok(['remove', STORY])
@@ -704,7 +705,9 @@ function suite() {
     const giving = Object.fromEntries(['implementer', 'test-writer'].map((agent) => [agent, now.given[agent].pop()]))
     writeFileSync(file, JSON.stringify({ ...now, giving }))
     git(join(s.container('test-writer'), 'repo'), 'reset', '-q', '--hard', 'HEAD~1')
-    assert.match((await s.ok(['collect', STORY])).stdout, /implementer: 1 commit\(s\) added[\s\S]*test-writer: 1 commit\(s\) added/)
+    const waited = await s.run(['wait', STORY])
+    assert.deepEqual([waited.status, /`amend` did not finish, so the implementer and the test-writer did the/.test(waited.stdout)], [1, true], waited.all)
+    assert.match((await s.refused(['collect', STORY], /an `amend` did not finish/)).stdout, /implementer: 1 commit\(s\) added[\s\S]*test-writer: 1 commit\(s\) added/)
     assert.deepEqual(subjects(s, 'test-writer'), [`given: ${SPEC}`, 'Test it', 'Contract'])
     assert.deepEqual([s.state().giving, s.state().given], [null, Object.fromEntries(Object.entries(giving).map(([agent, commit]) => [agent, [commit]]))])
     await s.ok(['amend', STORY])
@@ -713,6 +716,195 @@ function suite() {
     assert.match((await s.ok(['collect', STORY])).stdout, /implementer: no new commit[\s\S]*test-writer: no new commit/)
     assert.equal(git(s.story, 'log', '--format=%s', 'origin/main..HEAD'), 'Test it\nBuild it\nBy the session\nContract')
     await s.ok(['remove', STORY])
+  })
+
+  const both = ['implementer', 'test-writer']
+  const repo = (s, agent) => join(s.container(agent), 'repo')
+
+  test('what `amend` gave comes back as a story starts again, whatever work was discarded', async () => {
+    const s = await started()
+    commits(s, { 'docs/specs/demo-1.md': 'The feature.\n', 'runner.config': 'one\n', 'tool.sh': '#!/bin/sh\n' })
+    git(s.story, 'update-index', '--chmod=+x', 'tool.sh')
+    git(s.story, 'commit', '-qm', 'A program')
+    git(s.story, 'checkout', '-q', '--', '.')
+    await s.ok(['amend', STORY, 'docs/specs/demo-1.md', 'runner.config', 'tool.sh'])
+    await s.ok(['wait', STORY])
+    assert.match(git(repo(s, 'implementer'), 'ls-files', '-s', 'tool.sh'), /^100755 /)
+    rmSync(join(s.container('test-writer'), '..'), { recursive: true })
+    await s.refused(['amend', STORY], /its container is not there/)
+    await s.refused(['collect', STORY], /The other agent's work is collected/)
+    await s.ok(['remove', STORY, '--discard'])
+    // The branch's own copy may by now hold what one agent made of it.
+    commits(s, { 'runner.config': 'two\n' })
+    await s.ok(['start', STORY])
+    for (const agent of both) assert.deepEqual(['docs/specs/demo-1.md', 'runner.config', 'tool.sh'].map((file) => holds(s, agent, file)), ['The feature.\n', 'one\n', '#!/bin/sh\n'], agent)
+    await s.ok(['wait', STORY])
+    // One cut short before either clone moved, and then discarded: neither agent was told, and both are now.
+    await s.refused(['amend', STORY, 'runner.config'], /failed/, 1, { STUB_NO_LAUNCH: '1' })
+    assert.match((await s.ok(['remove', STORY, '--discard'])).stdout, /an `amend` did not finish/)
+    await s.ok(['start', STORY])
+    await s.ok(['wait', STORY])
+    for (const agent of both) {
+      assert.equal(holds(s, agent, 'runner.config'), 'two\n')
+      assert.match(readFileSync(join(s.container(agent), 'run/call-1'), 'utf8'), /What you work from has changed[\s\S]*- runner\.config\n/)
+    }
+  })
+
+  test('a clone with a lock, a conflict or a half-moved file still gets what `amend` gives, and keeps the agent\'s own changes', async () => {
+    const s = await started()
+    await s.ok(['collect', STORY])
+    const conflict = `echo a > c; git add c; git commit -qm c; git checkout -q -b side; echo b > c; git commit -qam b; git checkout -q -; echo d > c; git commit -qam d; git merge -q side; echo mine >> src/add.test.mjs; rm -f .git/HEAD.lock; touch .git/index.lock`
+    assert.equal(spawnSync('sh', ['-c', conflict], { cwd: repo(s, 'test-writer'), env: { ...SCRATCH_GIT_ENV, GIT_AUTHOR_NAME: 'x', GIT_AUTHOR_EMAIL: 'x@example.invalid', GIT_COMMITTER_NAME: 'x', GIT_COMMITTER_EMAIL: 'x@example.invalid' } }).status, 0)
+    commits(s, { ...spec('The sum is a number.'), 'runner.config': 'one\n' })
+    await s.refused(['amend', STORY, 'runner.config'], /failed/, 1, { STUB_NO_LAUNCH: '1' })
+    // As if the move had been cut short: the files are there, and the branch has not moved.
+    const file = join(s.primary, `.scratch/blind/${STORY}/state.json`)
+    const now = s.state()
+    writeFileSync(file, JSON.stringify({ ...now, giving: Object.fromEntries(both.map((agent) => [agent, now.given[agent].pop()])) }))
+    for (const agent of both) git(repo(s, agent), 'update-ref', 'HEAD', 'HEAD~1')
+    writeFileSync(join(repo(s, 'implementer'), 'runner.config'), 'on')
+    for (const agent of both) writeFileSync(join(s.container(agent), 'run/exit'), '0 1\n')
+    await s.ok(['amend', STORY])
+    for (const agent of both) assert.deepEqual([holds(s, agent, 'runner.config'), /is a number/.test(holds(s, agent, SPEC))], ['one\n', true], agent)
+    assert.match(holds(s, 'test-writer', 'src/add.test.mjs'), /mine\n$/)
+    assert.match(git(repo(s, 'test-writer'), 'status', '--porcelain'), /^AA c$|^UU c$/m)
+  })
+
+  test('an agent\'s change to a text the operator approves goes no further than its own clone', async () => {
+    for (const first of ['collect', 'amend']) {
+      const s = scratch()
+      s.does('implementer', 1, `cd "$HOME/repo"; echo 'Note: it uses Number().' >> ${SPEC}; git commit -qam 'A note'; echo 'And more.' >> ${SPEC}; ${BUILD}`)
+      s.does('test-writer', 1, TESTS)
+      await s.ok(['start', STORY, '--brief', s.brief])
+      await s.ok(['wait', STORY])
+      const approved = readFileSync(join(s.story, SPEC), 'utf8')
+      if (first === 'amend') await s.ok(['amend', STORY])
+      await s.ok(['wait', STORY])
+      assert.match((await s.ok(['collect', STORY])).stdout, /implementer: changed docs\/specs\/demo-1\.1\.md or docs\/specs\/demo-1\.md in [0-9a-f]{7}, [0-9a-f]{7}, which only the operator's approval may do/)
+      assert.equal(git(s.story, 'log', '--format=%an %s', 'origin/main..HEAD'), 'demo[bot] Test it\ndemo[bot] Build it\ndemo[bot] Contract')
+      assert.match(readFileSync(join(s.story, 'src/add.mjs'), 'utf8'), /return Number/)
+      assert.equal(readFileSync(join(s.story, SPEC), 'utf8'), approved)
+      if (first === 'collect') await s.ok(['amend', STORY])
+      for (const agent of both) assert.equal(holds(s, agent, SPEC), approved)
+    }
+  })
+
+  test('a specification whose text changed after its approval was recorded reaches no agent', async () => {
+    const s = await started()
+    const approval = (n) => `**Approval:** https://github.com/o/r/pull/1#pullrequestreview-${n}\n\n`
+    commits(s, spec('Five.'))
+    commits(s, spec(`${approval(1)}Five.`))
+    commits(s, spec(`${approval(1)}Six.`))
+    await s.refused(['amend', STORY], /changed after its approval was recorded/)
+    commits(s, spec(`${approval(2)}Six.`))
+    await s.ok(['amend', STORY])
+    assert.match(holds(s, 'implementer', SPEC), /Six/)
+  })
+
+  test('what `amend` gave is known by its files, whatever an agent makes of the commit', async () => {
+    const s = await started()
+    commits(s, { 'runner.config': 'one\n' })
+    // The implementer hides a file in the commit it was given. Below, the test-writer's rebase gives each of its commits a new id.
+    s.does('implementer', 2, `cd "$HOME/repo"; echo x > src/hidden.test.mjs; git add -A; git commit -q --amend --no-edit\n`)
+    await s.ok(['amend', STORY, 'runner.config'])
+    await s.ok(['wait', STORY])
+    const start = s.state().contract
+    assert.equal(spawnSync('sh', ['-c', `git reset -q --hard ${start} && git -c user.name=x -c user.email=x@example.invalid cherry-pick --allow-empty ${git(repo(s, 'test-writer'), 'rev-list', '--reverse', `${start}..HEAD`).split('\n').join(' ')}`], { cwd: repo(s, 'test-writer'), env: { ...SCRATCH_GIT_ENV, GIT_COMMITTER_DATE: '2020-01-01T00:00:00Z' } }).status, 0)
+    assert.notEqual(git(repo(s, 'test-writer'), 'rev-parse', 'HEAD'), s.state().given['test-writer'][0])
+    await s.ok(['collect', STORY])
+    assert.equal((await s.ok(['changed', STORY])).stdout, 'implementer:\n  runner.config\n  src/add.mjs\n  src/hidden.test.mjs\ntest-writer:\n  src/add.test.mjs\n')
+    commits(s, { 'runner.config': 'two\n' })
+    await s.refused(['amend', STORY, 'runner.config'], /the implementer changed runner\.config/)
+    await s.ok(['remove', STORY])
+    assert.match((await s.ok(['changed', STORY])).stdout, /test-writer:\n {2}src\/add\.test\.mjs\n$/)
+  })
+
+  test('taking back an uncommitted change costs no round, and an unknown file in a folder\'s place counts as one', async () => {
+    const s = await started({ policy: { blindMaxRounds: 1 } })
+    await s.ok(['collect', STORY])
+    await s.ok(['send', STORY, 'implementer', s.message('More')])
+    await s.ok(['wait', STORY])
+    await s.ok(['collect', STORY])
+    writeFileSync(join(repo(s, 'implementer'), 'web'), 'a try\n')
+    commits(s, { 'web/runner.config': 'one\n' })
+    await s.refused(['amend', STORY, 'web/runner.config'], /implementer left changes to these files[\s\S]*\?\? web\n[\s\S]*not counted as a round/)
+    s.does('implementer', 3, 'cd "$HOME/repo"; rm web\n')
+    assert.match((await s.ok(['send', STORY, 'implementer', s.message('Take web back')])).stdout, /Rounds used: 1 of 1/)
+    await s.ok(['wait', STORY])
+    await s.refused(['send', STORY, 'implementer', s.message('More')], /used up/)
+    await s.ok(['amend', STORY, 'web/runner.config'])
+    assert.equal(holds(s, 'implementer', 'web/runner.config'), 'one\n')
+  })
+
+  test('a path that names no one file is refused, and one with a leading dash is not', async () => {
+    const s = scratch()
+    commits(s, { 'lib/a.mjs': '1\n', 'gone.txt': '1\n' }, 'Contract, too')
+    await s.ok(['start', STORY, '--brief', s.brief])
+    await s.ok(['wait', STORY])
+    commits(s, { 'lib/a.mjs': null, 'gone.txt': null, '-x': 'one\n' })
+    for (const path of ['lib', './gone.txt']) await s.refused(['amend', STORY, path], /is no file at this branch's head/)
+    await s.ok(['amend', STORY, 'gone.txt', 'lib/a.mjs', '--', '-x'])
+    for (const agent of both) assert.deepEqual(['gone.txt', 'lib/a.mjs', '-x'].map((file) => holds(s, agent, file)), [null, null, 'one\n'])
+  })
+
+  test('a line that `main` holds is nobody\'s work', async () => {
+    const s = scratch()
+    const line = "import assert from 'node:assert/strict'"
+    writeFileSync(join(s.primary, 'other.test.mjs'), `${line}\n`)
+    git(s.primary, 'add', '-A')
+    git(s.primary, 'commit', '-qm', 'Trunk moved on')
+    git(s.primary, 'update-ref', 'refs/remotes/origin/main', 'main')
+    s.does('test-writer', 1, `cd "$HOME/repo"; echo "${line}" > src/add.test.mjs; git add -A; git commit -qm 'Test it'\n`)
+    await s.ok(['start', STORY, '--brief', s.brief])
+    await s.ok(['wait', STORY])
+    await s.ok(['collect', STORY])
+    commits(s, { 'other.test.mjs': `${line}\n` })
+    await s.ok(['amend', STORY, 'other.test.mjs'])
+  })
+
+  test('the operator\'s decision is on record though a launch failed, and only the agent not yet told is told', async () => {
+    const s = await started()
+    await s.ok(['collect', STORY])
+    await s.refused(['amend', STORY, 'src/add.mjs', '--operator'], /failed/, 1, { STUB_NO_LAUNCH: '1' })
+    for (const agent of both) writeFileSync(join(s.container(agent), 'run/exit'), '0 1\n')
+    writeFileSync(join(s.primary, `.scratch/blind/${STORY}/state.json`), JSON.stringify({ ...s.state(), untold: { ...s.state().untold, agents: ['test-writer'] } }))
+    s.does('test-writer', 2, `while [ ! -f "$STUB_DIR/go" ]; do sleep 0.1; done\n`)
+    await s.ok(['amend', STORY])
+    assert.deepEqual(s.state().operator.map(({ text }) => text), ['amend --operator: src/add.mjs'])
+    await s.refused(['amend', STORY], /the test-writer is still working/, 3)
+    writeFileSync(join(s.stub, 'go'), '')
+    await s.ok(['wait', STORY])
+    assert.deepEqual(both.map((agent) => existsSync(join(s.container(agent), 'run/call-2'))), [false, true])
+  })
+
+  test('work that `amend` brought here and nobody was asked to pick is not taken by hand', async () => {
+    const s = await started()
+    commits(s, spec('The sum is a number.'))
+    await s.ok(['amend', STORY])
+    await s.ok(['wait', STORY])
+    await s.refused(['collect', STORY, '--taken', 'implementer'], /has commits that no `collect` has asked you to pick by hand/)
+    assert.match((await s.ok(['collect', STORY])).stdout, /implementer: 1 commit\(s\) added/)
+  })
+
+  test('`remove` finishes an `amend` that was cut short, where nothing is lost by it', async () => {
+    const s = await started()
+    await s.ok(['collect', STORY])
+    commits(s, spec('The sum is a number.'))
+    await s.refused(['amend', STORY], /failed/, 1, { STUB_NO_LAUNCH: '1' })
+    for (const agent of both) writeFileSync(join(s.container(agent), 'run/exit'), '0 1\n')
+    const now = s.state()
+    // The files are there and the branches have not moved, which reads as changes that nobody committed.
+    const giving = Object.fromEntries(both.map((agent) => [agent, now.given[agent].pop()]))
+    for (const agent of both) {
+      git(repo(s, agent), 'update-ref', 'HEAD', 'HEAD~1')
+      now.agents[agent].collected = git(repo(s, agent), 'rev-parse', 'HEAD')
+    }
+    writeFileSync(join(s.primary, `.scratch/blind/${STORY}/state.json`), JSON.stringify({ ...now, giving }))
+    await s.ok(['remove', STORY])
+    assert.equal(s.record().giving, null)
+    await s.ok(['start', STORY])
+    await s.ok(['wait', STORY])
+    for (const agent of both) assert.match(readFileSync(join(s.container(agent), 'run/call-1'), 'utf8'), /What you work from has changed/)
   })
 
   test('a container Docker stopped after its run ended still holds the work, and buys no message', async () => {

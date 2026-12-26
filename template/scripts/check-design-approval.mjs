@@ -67,7 +67,7 @@ const ROOT_ENV = 'DESIGN_APPROVAL_ROOT'
 const TRUNK = 'origin/main'
 
 /** A specification without the two lines that recording its approval writes, or its line endings. */
-const reviewedText = (text) => text.replace(/\r\n/g, '\n').replace(/^\*\*(?:Status|Approval):\*\*.*\n?/gm, '').trimEnd()
+export const reviewedText = (text) => text.replace(/\r\n/g, '\n').replace(/^\*\*(?:Status|Approval):\*\*.*\n?/gm, '').trimEnd()
 
 /** Why a review is not the operator's approval of this text, or null when it is. */
 export function refusalFor({ review, pull, branch, reviewed, current }) {
