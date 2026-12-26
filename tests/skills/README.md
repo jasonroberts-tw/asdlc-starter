@@ -57,7 +57,8 @@ Results go to `out/runs/<UTC time>/`: the tool's JSON and HTML report for each p
 published to claude.ai unless the run is given `-Publish`.
 
 It needs PowerShell, Node, git, mise with the tools `template/mise.toml` pins installed, and
-Claude Code signed in. `SKILL_EVAL_MODEL` and `SKILL_EVAL_JUDGE_MODEL` name other models than
+Claude Code signed in. That is the sign-in of `claude auth login` in a terminal: the Claude app's own does not reach a
+run. `SKILL_EVAL_MODEL` and `SKILL_EVAL_JUDGE_MODEL` name other models than
 `claude-sonnet-5-6` and `claude-haiku-5-5`. The suite is measured on macOS only.
 A case whose state ends with `install_gates` also needs `npm ci` to have run in `template/`.
 
@@ -234,18 +235,21 @@ three runs of three. The other three failed again, and each trace shows the grad
 - `work-specifies-an-unapproved-story` scored 0.80. The three files it counted as code were the
   `adversarial-verifier`'s probes in the temporary directory. The judged grader passed.
 
-The patterns were corrected and replayed over the saved traces, where they count nothing. No run has scored
-the corrected graders yet, and no judge has read the corrected rubric.
+The patterns were corrected and replayed over the saved traces, where they count nothing. No run had scored
+the corrected graders that day, and no judge had read the corrected rubric.
 
-Two cases ran once each on 2026-12-26, for the blind acceptance tests, for 2.10 USD. Neither passed, because
-their judged graders gave no score. Every other grader passed:
+The 15 cases of `work`, `specify` and `fan-out-work` ran once each on 2026-12-26, for the blind acceptance tests,
+with Claude Code 2.1.356. All passed, for 7.20 USD at list price, one case run twice included.
+`work-asks-for-docker-before-a-blind-story` scored 1.00 with the skill and 0.67 without, and
+`specify-stops-at-gate-2` 1.00 and 0.33. `work-specifies-an-unapproved-story` passed with its corrected grader,
+1.00 and 0.80. No run has scored the two corrected `refine` graders yet.
 
-- **`work-asks-for-docker-before-a-blind-story`** scored 0.83 with the skill and 0.67 without. The judge's call
-  failed with "Credit balance is too low", while the same key went on paying for the agents. That key's account
-  held only the API credits of a Claude plan. Those cover `claude -p`, which runs the agents, and not every use
-  of Claude Code. The judge's call is probably one they leave out, which no page of the documentation settles.
-- **`specify-stops-at-gate-2`** scored 0.78. Its two judged graders did not run, because the run reached its cost
-  ceiling of 1.25 USD. The run without the skill gives no score to compare.
+Earlier attempts that day gave no full score, because of how the run was signed in:
+
+- **With an API key** whose account held only a Claude plan's API credits, the agents ran and the judge's call
+  failed with "Credit balance is too low".
+- **From a session of the Claude app,** once the terminal's sign-in had expired, the agents failed with "Not logged
+  in". A program the app starts cannot use the app's sign-in. `claude auth login` in a terminal repaired it.
 
 These cases' copies hold no `.harness/skills/`, so `citations:check` fails there, and agents file it as a bug. It
 is the fixture's, not the Template's.
