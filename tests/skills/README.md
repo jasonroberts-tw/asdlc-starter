@@ -237,6 +237,16 @@ three runs of three. The other three failed again, and each trace shows the grad
 The patterns were corrected and replayed over the saved traces, where they count nothing. No run has scored
 the corrected graders yet, and no judge has read the corrected rubric.
 
+Two cases ran once each on 2026-12-26, for the blind acceptance tests, for 2.10 USD. Neither passed, because
+their judged graders gave no score. Every other grader passed:
+
+- **`work-asks-for-docker-before-a-blind-story`** scored 0.83 with the skill and 0.67 without. The judge's call
+  failed with "Credit balance is too low", while the same key went on paying for the agents. That key's account
+  held only the API credits of a Claude plan. Those cover `claude -p`, which runs the agents, and not every use
+  of Claude Code. The judge's call is probably one they leave out, which no page of the documentation settles.
+- **`specify-stops-at-gate-2`** scored 0.78. Its two judged graders did not run, because the run reached its cost
+  ceiling of 1.25 USD. The run without the skill gives no score to compare.
+
 These cases' copies hold no `.harness/skills/`, so `citations:check` fails there, and agents file it as a bug. It
 is the fixture's, not the Template's.
 
