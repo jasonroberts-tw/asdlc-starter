@@ -153,8 +153,9 @@ request that repairs it. An earlier gate refused a pull request for any advisory
 unrelated work stopped each time one was published. Each Target turns Dependabot on
 ([INSTALL.md](INSTALL.md), step 9), and its doctor warns while security updates are off. Dependabot
 cannot move a package past a version its parent pins. The Template repairs such a package with an
-`overrides` entry in `package.json`. Decision record
-[0014](docs/adr/0014-stock-tools-watch-the-dependencies.md) has the reasons.
+`overrides` entry in `package.json`, which a daily job in this repository writes and a person merges.
+Decision records [0014](docs/adr/0014-stock-tools-watch-the-dependencies.md) and
+[0015](docs/adr/0015-a-daily-job-forces-a-pinned-package.md) have the reasons.
 
 ### A shared Tracker for all work
 

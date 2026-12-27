@@ -1,0 +1,144 @@
+# Each day, forces a fixed release of a package past the version its parent pins in the Template.
+#
+# THE FAILURE IT EXISTS TO PREVENT. Dependabot cannot move such a package, and its failed run tells
+# nobody. From 2026-12-18 three alerts on `glob` and `minimatch` stood open that way.
+#
+# `scripts/repair-overrides.mjs` makes the change and says which finding needs a person. `repair` runs
+# it and then runs what uses the packages, with a token that can only read, because this is the job
+# that runs code npm just downloaded. `propose` holds the token that writes, and runs none of that code.
+#
+# One proposal has one branch, named by a digest of the overrides. So a day with nothing new opens no
+# second pull request, and one a person closed unmerged is not opened again. Where the repository does
+# not let Actions open pull requests, the branch is pushed all the same and the issue links to it. The
+# issue holds whatever needs a person, a failed run included, and closes itself once nothing does.
+#
+# GitHub starts no workflow for a pull request that this token opens, so `dependency-scan` does not run
+# on one. `npm audit` has read the same lockfile here.
+#
+# On a pull request that changes the Template's packages or these scripts, only the checks run.
+name: override-repair
+
+on:
+  pull_request:
+    paths:
+      - 'template/package.json'
+      - 'template/package-lock.json'
+      - 'scripts/repair-overrides*'
+      - 'scripts/stryker-probe.mjs'
+      - '.github/workflows/override-repair.yml'
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: override-repair-${{ github.ref }}
+
+jobs:
+  repair:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: template
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@7a4e45a543138629540c9a1616d08632b893e492 # v5.0.1
+        with:
+          version: 2026.10.0
+          sha256: 57ced973f968b8fbab07aa8e32bd7077d4a357e200a22356d98963c723c6de0a
+          working_directory: template
+      - name: the override repair holds each of its cases
+        run: mise exec -- node --test ../scripts/repair-overrides.selftest.mjs
+      - name: repair the overrides
+        if: github.event_name != 'pull_request'
+        run: mise exec -- node ../scripts/repair-overrides.mjs --report "$RUNNER_TEMP/report"
+      - name: install the lockfile, with no package's own scripts
+        run: mise exec -- npm ci --ignore-scripts
+      - name: Stryker runs on the versions the overrides force
+        run: mise exec -- node ../scripts/stryker-probe.mjs
+      - name: the integrations, hook runner and skills tools run on the lockfile
+        run: |
+          mise run integrations:selftest
+          mise run hooks:selftest
+          mise run skills:selftest
+      - name: gather the proposal
+        if: github.event_name != 'pull_request'
+        run: |
+          mkdir -p "$RUNNER_TEMP/report"
+          cp package.json package-lock.json "$RUNNER_TEMP/report/"
+      - uses: actions/upload-artifact@v7
+        if: github.event_name != 'pull_request'
+        with:
+          name: report
+          path: ${{ runner.temp }}/report
+          retention-days: 5
+
+  propose:
+    needs: repair
+    if: always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RESULT: ${{ needs.repair.result }}
+      REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      ISSUE_TITLE: An advisory on the Template's packages needs a person
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v8
+        if: needs.repair.result == 'success'
+        with:
+          name: report
+          path: ${{ runner.temp }}/report
+      - name: push the proposal, and keep one issue for what needs a person
+        run: |
+          REPORT="$RUNNER_TEMP/report"
+          mkdir -p "$REPORT"
+          issue="$RUNNER_TEMP/issue.md"
+          : > "$issue"
+          if [ "$RESULT" != success ]; then
+            printf 'The daily `override-repair` job did not finish, so nothing was proposed: %s\n' "$RUN_URL" >> "$issue"
+          fi
+          if [ -f "$REPORT/issue.md" ]; then cat "$REPORT/issue.md" >> "$issue"; fi
+
+          if [ -f "$REPORT/branch" ]; then
+            branch=$(cat "$REPORT/branch")
+            body="$RUNNER_TEMP/pull-request.md"
+            title='fix(template): repair the overrides that hold advisories off'
+            { cat "$REPORT/pull-request.md"; printf '\n## Checked\n\nStryker, the integrations, the hook runner and the skills tools ran on this lockfile: %s\n' "$RUN_URL"; } > "$body"
+            # A merged one does not count: the same overrides can be needed again after a drop.
+            earlier=$(gh pr list --head "$branch" --state all --json state --jq '[.[] | select(.state != "MERGED")] | length')
+            if [ "$earlier" = 0 ]; then
+              if ! git ls-remote --exit-code origin "refs/heads/$branch" > /dev/null; then
+                git switch --quiet --create "$branch"
+                cp "$REPORT/package.json" "$REPORT/package-lock.json" template/
+                git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit --quiet --message "$title" -- template/package.json template/package-lock.json
+                git push --quiet origin "$branch"
+              fi
+              if ! gh pr create --base main --head "$branch" --title "$title" --body-file "$body"; then
+                { printf '\nA repair is ready on the branch `%s`, and this job could not open its pull request. Open it here: %s/compare/main...%s?expand=1\n\n' "$branch" "$REPO_URL" "$branch"; cat "$body"; } >> "$issue"
+              fi
+            fi
+          fi
+
+          number=$(gh issue list --state open --search "\"$ISSUE_TITLE\" in:title" --json number,title --jq ".[] | select(.title == \"$ISSUE_TITLE\") | .number" | head -n 1)
+          if [ -s "$issue" ]; then
+            if [ -n "$number" ]; then
+              gh issue edit "$number" --body-file "$issue"
+            else
+              gh issue create --title "$ISSUE_TITLE" --body-file "$issue"
+            fi
+          elif [ -n "$number" ]; then
+            gh issue close "$number" --comment "Nothing needs a person any more: $RUN_URL"
+          fi
