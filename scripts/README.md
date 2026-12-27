@@ -6,23 +6,17 @@ instructions disagree; [the Deploy plan](../plans/deploy-plan.md) explains imple
 | File | Role |
 |---|---|
 | `README.md` | Commands and requirements for these scripts |
-| `deploy.mjs` | Checks the Template's dependencies, substitutes values, renders selected integrations, creates and publishes the Tracker and initial commit |
+| `deploy.mjs` | Substitutes values, renders selected integrations, creates and publishes the Tracker and initial commit |
 | `deploy.selftest.mjs` | Exercises successful deployments, tracked bytes/modes, selected integrations, and refusals in scratch repositories |
 | `update.mjs` | Updates a Target to this checkout's Template on a new branch there: a three-way merge of each file from the Deploy record's commit, the new Template and the Target's own copy |
 | `update.selftest.mjs` | Exercises an update's takes, merges, keeps, conflicts, values and refusals, over a scratch Template repository and a scratch Target |
-| `advisory-expiry.mjs` | Refuses while an accepted advisory in the Template's `osv-scanner.toml` is 21 days or fewer from its `ignoreUntil` date; the Template's daily job runs it |
-| `advisory-expiry.selftest.mjs` | Exercises that check's window, its pairing of dates with ids, and the files it reads, in scratch repositories |
 
-Run Deploy from this checkout with Node, git, the Template's pinned bd and osv-scanner, and a
+Run Deploy from this checkout with Node, git, the Template's pinned bd, and a
 configured git identity:
 
 ```sh
-node scripts/deploy.mjs --values values.json [--integrations claude,codex] [--skip-deps-check] ../target
+node scripts/deploy.mjs --values values.json [--integrations claude,codex] ../target
 ```
-
-Deploy first runs the Template's dependency gate over `template/`, which reads osv.dev. It refuses
-a Template that gate refuses or cannot check, with the gate's findings, before it copies anything.
-`--skip-deps-check` Deploys without the check.
 
 Deploy also writes `.harness/deploy.json` into the Target: the Template's repository and commit,
 whether `template/` held uncommitted changes, the substituted values, and a SHA-256 of each file
@@ -53,7 +47,7 @@ Run an Update from a checkout of this repository that holds both the commit the 
 and the Template to move it to, with `template/` committed:
 
 ```sh
-node scripts/update.mjs [--values more-values.json] [--skip-deps-check] ../target
+node scripts/update.mjs [--values more-values.json] ../target
 ```
 
 The Target must have no uncommitted changes. The Update reads the Target's Deploy record,

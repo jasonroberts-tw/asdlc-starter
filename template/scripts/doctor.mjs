@@ -209,10 +209,9 @@ function githubOrigin(root) {
 }
 
 /**
- * Whether GitHub's Dependabot security updates are on for the repository, so that a repair to the
- * harness's lockfile arrives as a pull request. The dependency gate passes an advisory on that
- * lockfile for `depsHarnessAdvisoryGraceDays`, with a warning, and then refuses it; without the
- * pull request, the only thing a project gets in those days is the warning. Tried on 2026-12-18 on
+ * Whether GitHub's Dependabot security updates are on for the repository. Nothing else reports an
+ * advisory on a package already on the trunk: `.github/workflows/dependency-scan.yml` fails a pull
+ * request only for a vulnerability it adds. Tried on 2026-12-18 on
  * a private repository on GitHub's free plan: 80 seconds after it was turned on, Dependabot opened
  * the pull request that repaired the one advisory with a fixed release. It is a repository setting,
  * which Deploy cannot write, so this warns and names the two commands. GitHub answers

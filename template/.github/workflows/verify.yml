@@ -82,7 +82,3 @@ jobs:
         run: mise run secrets:check
       - name: the secrets gate, negative-tested over scratch repositories
         run: mise run secrets:selftest
-      - name: no tracked lockfile holds a package version with a known vulnerability
-        run: mise run deps:check
-      - name: the dependency gate, negative-tested offline over a one-advisory database
-        run: mise run deps:selftest

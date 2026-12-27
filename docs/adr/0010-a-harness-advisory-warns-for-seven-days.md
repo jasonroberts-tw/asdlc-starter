@@ -1,5 +1,7 @@
 # A Target's dependency gate warns of an advisory on the harness's own lockfile for seven days, then refuses it
 
+**Status:** superseded by `0014-stock-tools-watch-the-dependencies.md`, which removes the gate and its grace.
+
 In a Target project, `deps:check` no longer refuses an advisory on the root `package-lock.json` on the day osv.dev publishes it. It passes, with a warning that names the day the refusal starts, until 7 days have gone by since the advisory's publish date. Then it refuses, as before. The 7 is `depsHarnessAdvisoryGraceDays` in `template/policy/tool-settings.json`. An advisory on any other lockfile is refused at once. So is an advisory that carries no publish date.
 
 The root lockfile holds the harness's packages. Deploy copied it from the Template, and no change made in the Target chose a version in it. An advisory on one of those packages is repaired in the Template. Yet it reached each Target as a refusal of every pull request, whatever the pull request changed. That happened three times in seven weeks: after advisories of 2026-10-23, of 2026-12-02 and of 2026-12-15. Each time, work in each Target stopped until someone repaired that Target's copy by hand.
