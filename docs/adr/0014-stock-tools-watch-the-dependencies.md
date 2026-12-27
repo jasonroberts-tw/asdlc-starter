@@ -1,5 +1,7 @@
 # Stock tools watch the dependencies, and the dependency gate goes
 
+**Status:** `0015-a-daily-job-forces-a-pinned-package.md` has a daily job write the `overrides` entries this record leaves to a person, and run Stryker on them. The rest of this record stands.
+
 The Template drops `deps:check`, the gate that ran osv-scanner over every tracked lockfile at pre-push and in CI. Two outside tools take its place. Google's osv-scanner action runs on each pull request, and fails it only for a vulnerability the pull request adds. Dependabot reports an advisory on a package already on `main`, and opens the pull request that repairs it. The Template holds one workflow file that calls the action, and no scanner code of its own.
 
 The gate's 7-day grace (`0010-a-harness-advisory-warns-for-seven-days.md`), the Template's `osv-scanner.toml`, the check for an accepted advisory about to expire, the daily `template-deps` job with its issue, and Deploy's refusal of a Template the gate refuses all go too. Each was there to manage the gate.

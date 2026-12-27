@@ -1,4 +1,4 @@
-**These scripts deploy the tracked Template, update a Target project to a newer one, and test both commands' public CLI contracts.**
+**These scripts deploy the tracked Template, update a Target project to a newer one, repair the Template's package overrides, and test those commands' public CLI contracts.**
 
 The acceptance criteria in [the Template test plan](../plans/template-test-plan.md) win if these
 instructions disagree; [the Deploy plan](../plans/deploy-plan.md) explains implementation choices.
@@ -10,6 +10,9 @@ instructions disagree; [the Deploy plan](../plans/deploy-plan.md) explains imple
 | `deploy.selftest.mjs` | Exercises successful deployments, tracked bytes/modes, selected integrations, and refusals in scratch repositories |
 | `update.mjs` | Updates a Target to this checkout's Template on a new branch there: a three-way merge of each file from the Deploy record's commit, the new Template and the Target's own copy |
 | `update.selftest.mjs` | Exercises an update's takes, merges, keeps, conflicts, values and refusals, over a scratch Template repository and a scratch Target |
+| `repair-overrides.mjs` | Forces a fixed release of a package past its parent's pin through `overrides` in `template/package.json`, and drops an override nothing needs; the daily `override-repair` job runs it |
+| `repair-overrides.selftest.mjs` | Exercises that repair, with the real npm against a stub registry on loopback |
+| `stryker-probe.mjs` | Runs Stryker from `template/node_modules` over a small project, so a forced version that breaks it is seen here |
 
 Run Deploy from this checkout with Node, git, the Template's pinned bd, and a
 configured git identity:
