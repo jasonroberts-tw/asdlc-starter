@@ -29,11 +29,20 @@ Run every check that the scope the parent passed names:
 3. **Protected tests** (every scope). `mise run protected-tests:check` passes, and each line it
    reports as lifted has the operator's approval on the issue. A test this change lists is read
    in each commit the report says changed it, and a change that weakens it is a gap. A defect's
-   reproducing test was committed before its fix. No harness selftest is listed.
+   reproducing test was committed before its fix. No harness selftest is listed. Each test this change
+   lists asserts what its criterion and the contract say, and no more.
+   Where the parent says the story was worked blind,
+   `node scripts/blind-agents.mjs changed <story id>` lists what each agent changed, without what the
+   session gave both. The implementer changed no listed test. The test-writer changed nothing but tests,
+   fitness functions, what they load and the list. An agent that wrote both sides has checked only
+   itself. A reading the operator settled is in the specification, or the parent passes it, and a test
+   may assert it.
 4. **Tests** (every scope). The full suite is green in the output the parent passed; rerun
    `mise run gates:all` when that output is missing or older than the head. A feature adds every fitness
    function, and the mutation score of the unit and functional tests on the changed code, with the
-   tool the spec names, against `mutationMinScore` (`policy/delivery.json`).
+   tool the spec names, against `mutationMinScore` (`policy/delivery.json`). For a story worked blind,
+   run the mutation command the parent passes: it reaches the score the parent passes, with the unit
+   tests alone, and excludes none of the changed code. Each fitness function its specification names is there.
 5. **No behaviour change** (small change only). No observable behaviour, contract or NFR target
    changed. One that did means the change needs another track.
 6. **Code quality and security** (every scope). Error handling, input validation and secrets in code

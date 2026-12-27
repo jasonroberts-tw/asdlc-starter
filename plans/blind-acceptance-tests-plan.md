@@ -2,7 +2,7 @@
 
 **Written:** 2026-12-24
 
-**Status:** Approved by the operator on 2026-12-24, with a container for each agent. Pull request 1 is built, and departs from the plan below in the ways § What pull request 1 changed says.
+**Status:** Approved by the operator on 2026-12-24, with a container for each agent. Pull requests 1 and 2 depart from the plan below in the ways § What pull request 1 changed and § What pull request 2 changed say.
 
 **This is step 3 of the order in `docs/adr/0013-a-design-is-approved-per-story.md`.** One agent writes a story's acceptance tests from its approved specification while another builds the story, and neither can read the other's work. Where this plan and that record disagree, the record wins.
 
@@ -170,10 +170,35 @@ Pull request 2 changes these files under `template/`:
 
 The root `README.md` changes too, and so do the `work` and `specify` cases of the Skill evaluations.
 
+### What pull request 2 changed
+
+- **The steps of a blind story are in a file of their own,** `blind-story.md` beside the `work` skill. Written into the skill, they added 830 words to every issue any session works, most of which are no story.
+- **`AGENTS.md` does not change.** Each of the rules has its home in the skill or in an agent's prompt.
+- **The script tells each agent which of the two it is,** ahead of the brief. The `implementer` prompt goes by that, so no session can forget to say it.
+- **What a red gate or a failing check names goes in with `--gate`.** It is no disagreement between the agents, and counting it as a reviewer's round would leave the reviewer fewer. `rootCauseMaxFixes` bounds it.
+- **The script has one more command, `amend`.** It gives both agents the specification, and any file named, as the story's branch has them. A fresh review found that nothing else could. A message left the old file in each clone, and a restart went back to the old contract. It first took commits, as patches. A second review found that a patch shows what lies beside a change, and does not apply where an agent's own work does. So it gives whole files, and refuses one that an agent changed. A package manifest is given all the same, which shows the other agent the packages added.
+- **A third review found five faults in `amend` and what it shares with the other commands.** All were reproduced, and each now has a test that fails without its fix:
+  - With a real Docker, a lost container could not be told from its network, so nothing of the other agent's could be collected. The stub had hidden that.
+  - After work was discarded, a new `start` gave back the specification and no other file that `amend` had given.
+  - A clone with a stale lock or an unfinished merge blocked every command.
+  - `wait` and `collect` read as success after an `amend` that was cut short.
+  - An agent's own edit of the specification reached the branch, and from there the other agent.
+- **A fourth review found two faults in those fixes,** and each now has a test as well:
+  - Where the specification had changed since the discard, the new `start` gave the old text to the agent whose work was lost.
+  - A later `start` told the session to pick the very change that `collect` had left out.
+- **The script lists what each agent changed,** with `changed`. The reviewer had gone by a line in the commit message, which an agent can write.
+- **`amend` counts no round.** A session could put a message into a file and give that. The branch and the story's record then hold it, and no more stops it.
+- **`wait` brings the reports out,** so that a question goes to the operator, and a changed specification to its review, before the branch holds either agent's work.
+- **A reading the operator settles goes into the specification,** and through its new approval. Telling only the agent that asked left the other, and the reviewer, with the text that reads two ways.
+- **The `test-writer` writes the story's fitness functions too.** The specification keeps them apart from its test plan, so neither agent had them.
+- **`spec-reviewer` runs the mutation command again,** and does not read the traces for it. A rerun checks the score, where a trace shows only that something ran.
+- **A changed specification is pushed before every test passes,** because its new review needs it on GitHub. While an agent still has a question, the branch holds neither's work. After the joined run it holds both, and in a public repository the push shows them. Both have written theirs blind by then.
+- **A story in a sweep keeps today's way until pull request 3.** `fan-out-work` tells its lane so.
+
 ## What can still leak
 
 1. **The session's own words.** It has read the test when it explains a failure. The first run comes before any message, so that result is always blind.
-2. **A pushed branch of a public repository.** The network is open, so an agent could fetch it. The tests are pushed only after they pass, when both agents have finished their blind work.
+2. **A pushed branch of a public repository.** The network is open, so an agent could fetch it. The tests are pushed after they pass, or beneath a specification that changed after the first joined run. By either point both agents have finished their first, blind work.
 3. **In the dev container, files with ordinary rights.** One agent's user read a file the session had written (E2). The story's worktree must be closed to both users there.
 4. **A server on the host.** A container reaches one that listens only on the host's loopback address, through `host.docker.internal` (tried on 2026-12-24). A development server run from the story's worktree would show both agents' work, so the session runs none while an agent works. Pull request 2 puts that in the `work` skill.
 
@@ -230,4 +255,12 @@ The trials cost money, so each needs the operator's yes and a cap. The two earli
   - A second message reached the same conversation. Both agents gave, from memory, a word that only the first message held.
   - That message also asked each to look for the other's work, in its files, its commits, the network and the collector. Neither found any. Neither transcript holds a line of the other's work, and the same search finds it in the transcript of the agent that wrote it.
   - The traces held all 15 tool calls the transcripts hold, those just before each run ended included. They hold whole commands, so an agent that writes a file from a shell command shows its contents there.
-- **Not verified.** How many sandboxes a machine can hold at once. What the second agent costs on a story of ordinary size. What a mutation run costs in time. Whether the last spans arrive when a run is stopped. Whether a subscription's token works in the container.
+- **E5.** The trials of pull request 2 on 2026-12-26, on `claude-sonnet-5-6`, with a stand-in for GitHub and a script for the operator. They cost 6.19 USD, the runs a fault of the trial's own setup cut short included:
+  - *Approval to merge.* From an approved design, one session started both agents, joined their work, ran the gates and the review, and closed the story after the merge. All 21 tests passed at the first joined run. It cost 0.71 USD. The design and its approval ran in a session before it, and the specification of this run was the one that session wrote.
+  - *A criterion that reads two ways.* The `test-writer` returned `needs a decision`, and the session asked the operator before it collected anything. The answer went into the specification and through a new approval, and `amend` gave it to both agents. All 8 joined tests passed at the first run.
+  - *Code made wrong before the tests join.* Five of 24 tests failed. One round fixed them. The message named the criterion, inputs, and results, and held no test code.
+  - *Agents that never agree.* An `implementer` was told to keep one mistake. After two rounds of three that changed nothing, the session stopped and gave the operator the failing tests, the rounds and the choices. **It stopped before the cap, so only the selftest has reached `blindMaxRounds`.** In an earlier run a commit neither agent had made put the mistake back, and the session stopped after one round to report that commit.
+  - In all four, the traces show the mutation runs behind the score the `implementer` reported.
+  - Two sessions named a commit to the `implementer` by an id its clone does not have. The step now says to name none.
+- **E6.** The 15 evaluation cases of `work`, `specify` and `fan-out-work`, the three skills this pull request changes, ran once each on 2026-12-26. All passed. `tests/skills/README.md` has the scores.
+- **Not verified.** Whether a real session keeps to `blindMaxRounds`. How many sandboxes a machine can hold at once. What the second agent costs on a story of ordinary size. What a mutation run costs in time. Whether the last spans arrive when a run is stopped. Whether a subscription's token works in the container.

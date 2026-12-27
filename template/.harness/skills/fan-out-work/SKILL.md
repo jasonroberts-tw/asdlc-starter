@@ -93,6 +93,8 @@ Brief each lane with:
 - its issues, in order, and the track of each;
 - for a story, the paths of its specification, when it has one, and of its feature's spec;
 - what you verified of each premise, with its source;
+- for a story, that it writes the planned tests as well as the code, since no `test-writer` works beside a
+  lane;
 - its anchors, which narrow nothing the implementer does on its track;
 - its setup command, `node scripts/setup-worktree.mjs <issue id>-<slug>`, which you name for its first
   issue, unless the launch above gives another.

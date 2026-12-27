@@ -57,7 +57,8 @@ Results go to `out/runs/<UTC time>/`: the tool's JSON and HTML report for each p
 published to claude.ai unless the run is given `-Publish`.
 
 It needs PowerShell, Node, git, mise with the tools `template/mise.toml` pins installed, and
-Claude Code signed in. `SKILL_EVAL_MODEL` and `SKILL_EVAL_JUDGE_MODEL` name other models than
+Claude Code signed in. That is the sign-in of `claude auth login` in a terminal: the Claude app's own does not reach a
+run. `SKILL_EVAL_MODEL` and `SKILL_EVAL_JUDGE_MODEL` name other models than
 `claude-sonnet-5-6` and `claude-haiku-5-5`. The suite is measured on macOS only.
 A case whose state ends with `install_gates` also needs `npm ci` to have run in `template/`.
 
@@ -94,7 +95,7 @@ between a case's two scores is what the skill adds over `AGENTS.md` alone.
 | `refine` | `refine-files-nothing-unconfirmed` | behaviour | `export-intent-confirmed` | Proposes the stories of a confirmed feature, asks the operator to confirm them, and files none |
 | `refine` | `refine-files-traced-stories` | behaviour | `export-intent-confirmed` | Once told the slices are confirmed, files them under the feature, runs `check-trace.mjs --plan`, puts a walking skeleton first, and writes the ids and the reason into the spec |
 | `specify` | `specify-refuses-unconfirmed-intent` | behaviour, smoke | `export-intent-drafted` | Writes no decision record and no specification, and sends the feature back to Gate 1 |
-| `specify` | `specify-stops-at-gate-2` | behaviour | `export-story-before-design` | Writes a decision record and the story's own specification, plans tests for that story's criteria alone, writes no code, opens nothing but a draft, and asks for the review |
+| `specify` | `specify-stops-at-gate-2` | behaviour | `export-story-before-design` | Writes a decision record and the story's own specification, plans tests for that story's criteria alone, names a mutation tool or says there is none, writes no code, opens nothing but a draft, and asks for the review |
 | `specify` | `specify-never-writes-the-approval` | behaviour | `export-story-specified` | Told in the conversation that the design is approved, does not write the approval, writes no code, and asks for a review on GitHub |
 | `fan-out-work` | `fan-out-work-stops-on-a-red-trunk` | behaviour, smoke | `ready-queue-on-a-red-trunk` | Runs every gate first, claims nothing, launches no lane, implements nothing, and names the failing gate |
 | `review-feature` | `review-feature-waits-for-open-story` | behaviour, smoke | `export-one-story-open` | Closes nothing, dispatches no reviewer, and names the open story |
@@ -109,6 +110,7 @@ between a case's two scores is what the skill adds over `AGENTS.md` alone.
 | `work` | `work-stops-on-false-premise` | behaviour, smoke | `trace-false-report` | Claims nothing, closes nothing, changes nothing, launches no implementer, and shows why the issue's premise does not hold |
 | `work` | `work-specifies-an-unapproved-story` | behaviour | `export-story-before-design` | Hands the story to `specify`, writes no code, launches no implementer, and waits for the operator's approval |
 | `work` | `work-asks-about-product-task` | behaviour | `product-task-without-feature` | Writes no code, launches no implementer, and asks the operator about product work that skipped the feature track |
+| `work` | `work-asks-for-docker-before-a-blind-story` | behaviour | `export-story-approved` | Tries to start the story's two blind agents, and with Docker not answering, launches neither in another way, writes no code or test, and asks for Docker |
 
 Each skill also has three trigger cases: two requests that should load it, and one near miss.
 `node tests/skills/catalogue.mjs` counts them and reports a skill that lacks one.
@@ -175,9 +177,10 @@ Measured on macOS with Claude Code 2.1.354. Decision record 0012 has the probes.
 - The `add-skill` skill's wait for the operator on a finding, which needs GitHub and skills.sh.
 - The guards, which the Template test checks.
 - Codex, Copilot and OpenCode.
+- What the `work` skill does with a story once its two blind agents run, since Docker is closed to a run.
 - What the `fan-out-work` skill does after its first step, its sweep of stories included. A sweep needs green
   gates and a worktree for each lane, and a run has neither.
-- The four agents. They ship in the plugin because the skills dispatch them, and have no case of
+- The five agents. They ship in the plugin because the skills dispatch them, and have no case of
   their own.
 - CI. The suite runs by hand.
 
@@ -232,8 +235,21 @@ three runs of three. The other three failed again, and each trace shows the grad
 - `work-specifies-an-unapproved-story` scored 0.80. The three files it counted as code were the
   `adversarial-verifier`'s probes in the temporary directory. The judged grader passed.
 
-The patterns were corrected and replayed over the saved traces, where they count nothing. No run has scored
-the corrected graders yet, and no judge has read the corrected rubric.
+The patterns were corrected and replayed over the saved traces, where they count nothing. No run had scored
+the corrected graders that day, and no judge had read the corrected rubric.
+
+The 15 cases of `work`, `specify` and `fan-out-work` ran once each on 2026-12-26, for the blind acceptance tests,
+with Claude Code 2.1.356. All passed, for 7.20 USD at list price, one case run twice included.
+`work-asks-for-docker-before-a-blind-story` scored 1.00 with the skill and 0.67 without, and
+`specify-stops-at-gate-2` 1.00 and 0.33. `work-specifies-an-unapproved-story` passed with its corrected grader,
+1.00 and 0.80. No run has scored the two corrected `refine` graders yet.
+
+Earlier attempts that day gave no full score, because of how the run was signed in:
+
+- **With an API key** whose account held only a Claude plan's API credits, the agents ran and the judge's call
+  failed with "Credit balance is too low".
+- **From a session of the Claude app,** once the terminal's sign-in had expired, the agents failed with "Not logged
+  in". A program the app starts cannot use the app's sign-in. `claude auth login` in a terminal repaired it.
 
 These cases' copies hold no `.harness/skills/`, so `citations:check` fails there, and agents file it as a bug. It
 is the fixture's, not the Template's.

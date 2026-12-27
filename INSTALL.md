@@ -267,13 +267,48 @@ The last command prints `true`. On the host, the Target's doctor asks the same q
 Dependabot also raises an alert for each advisory that the Target's `osv-scanner.toml` accepts.
 Those alerts have no fixed release to move to, so they stay open until a person dismisses them.
 
-## 10. Hand over
+## 10. Set up Docker and a sign-in for the blind agents
+
+Skip this step for a project with no App, which can take no feature work.
+
+A story's code and its tests are written by two agents that never see each other's work. The Target's
+`scripts/blind-agents.mjs` runs each in a container, on the machine the session runs on. So every machine
+that works stories needs two things:
+
+- **Docker, running.** `docker version` prints a server version. The first story on a machine builds the
+  Target's dev container image, which takes minutes. Inside the dev container there is no Docker, so there
+  one agent writes a story's code and its tests, and the pull request says so.
+- **A sign-in for Claude Code,** which those containers run whichever CLI the session uses. It is an API
+  key from the Claude Console, or for a subscription the token that `claude setup-token` prints, which
+  lasts a year. Each container's agent can read it.
+
+Ask the person to store that key or token themselves, in a terminal of their own. Never ask them to paste
+it to you. On macOS, with the keychain:
+
+```sh
+security add-generic-password -a "$USER" -s asdlc-blind-agents -w
+```
+
+It asks for the value. Then this line goes into their shell's profile, so that each session finds the
+command that prints it:
+
+```sh
+export BLIND_AGENT_CREDENTIAL_COMMAND='security find-generic-password -s asdlc-blind-agents -w'
+```
+
+On Linux, `secret-tool store --label='Blind agents' service asdlc-blind-agents` stores it, and
+`secret-tool lookup service asdlc-blind-agents` prints it. Any other command that prints the value works
+too. Without one, the script reads `ANTHROPIC_API_KEY`, then `CLAUDE_CODE_OAUTH_TOKEN`. On the host, the
+Target's doctor prints `[doctor] warn blind agents:` while either thing is missing.
+
+## 11. Hand over
 
 Tell the person:
 
 - the repository URL, and that `TARGET` is their first clone;
 - with an App, that the App key is in `~/.github-app/$OWNER/$REPO/`. Every machine that runs the
   Target's dev container needs that key in the same place;
+- with an App, that every machine that works stories needs step 10's Docker and sign-in;
 - without an App, that changes are made on the host under their own account, that the dev container
   cannot push, and that no feature work can start until they add one, as the Target's
   `.devcontainer/README.md` says;

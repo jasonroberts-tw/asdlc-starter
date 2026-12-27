@@ -20,8 +20,9 @@
  *
  * WHAT STAYS OPEN IS THE NETWORK, because the agent has to reach its model. So an agent could read a
  * branch a public repository holds, and any server that listens on the host, its loopback included
- * (`host.docker.internal`, tried on 2026-12-24). Until every test passes, push none of them, and run no
- * server from the story's worktree while an agent works.
+ * (`host.docker.internal`, tried on 2026-12-24). Until every test passes, push neither agent's work, but
+ * where it lies beneath a changed specification that needs its new review, and run no server from the
+ * story's worktree while an agent works.
  *
  * `start` PROVES THE SEPARATION BEFORE IT LAUNCHES ANYBODY. It plants a random word in each container,
  * as a file and as a Git object, and serves it on a port there. Then, in each container, root searches
@@ -39,10 +40,26 @@
  * THE ROUNDS BETWEEN THE TWO ARE COUNTED HERE, not in a prompt, because two agents that disagree can go
  * on without end. A round opens with the first message after a `collect`. `send` refuses the round
  * after `blindMaxRounds` (`policy/agent-workflows.json`), and the operator then decides. A reviewer's
- * gaps go in with `--review`, counted apart, which `reviewMaxRounds` bounds. `--operator` carries the
- * operator's own decision, is not counted, and is kept word for word in the story's record. Nor is a
- * message counted that tells an agent to mend commits `collect` could not take, once between two collects, or one that sends on a
- * run that failed: neither is a disagreement.
+ * gaps go in with `--review`, and what a red gate or a failing check names with `--gate`. Each is counted
+ * apart, and `reviewMaxRounds` and `rootCauseMaxFixes` bound them. `--operator` carries the operator's own
+ * decision, is not counted, and is kept word for word in the story's record. Nor is a message counted that
+ * tells an agent to mend commits `collect` could not take, once between two collects, or one that sends on
+ * a run that failed: neither is a disagreement.
+ *
+ * WHAT BOTH WORK FROM CHANGES ONLY THROUGH `amend`. It gives both clones whole files as the story's branch
+ * has them: the specification always, and each file named, such as a repaired test runner's. It tells both
+ * agents in words of its own to read them again. A file that one agent changed is refused, since it would
+ * show the other that work. A package manifest or a lockfile is not, because a repair of the setup has to
+ * hold both sides' packages: the other agent then sees which packages were added. `amend` counts no round,
+ * so a session could put a message into a file and give that. The branch then holds the file, and the
+ * story's record names it. The record also keeps each version given, so that a `start` after work was
+ * discarded gives it again: two agents with different texts would fail each other's tests for no reason.
+ *
+ * NO AGENT CHANGES A TEXT THE OPERATOR APPROVES. `collect` leaves out what a commit does to the story's
+ * specification or its feature's, and says so. On the branch it would stand under an approval that nobody
+ * gave, and the next `amend` would show it to the other agent. `start` and `amend` refuse a specification
+ * whose text changed after the commit that recorded its approval. A change made in that same commit passes
+ * here, and `scripts/check-design-approval.mjs` finds it in CI.
  *
  * A MESSAGE THAT QUOTES THE OTHER AGENT'S WORK IS REFUSED. `send` compares it with each line the other
  * agent added, by its words and numbers, so that a lost semicolon hides nothing. A line that the
@@ -56,17 +73,24 @@
  *       makes both containers, proves they are separate, and gives both agents the same brief. A
  *       story started again needs no brief
  *   node scripts/blind-agents.mjs wait <story id> [--seconds <n>]
- *       waits for both, 540 seconds unless told, and prints how each run ended. Exits 3 while one
- *       still works: run it again
+ *       waits for both, 540 seconds unless told, prints how each run ended, and copies its report to
+ *       `.scratch/blind/<story id>/` in the primary checkout. Exits 3 while one still works: run it again
  *   node scripts/blind-agents.mjs watch <story id>
  *       prints each agent's tool calls so far
+ *   node scripts/blind-agents.mjs changed <story id>
+ *       lists the files each agent changed itself, as last collected, after `remove` too
  *   node scripts/blind-agents.mjs collect <story id> [--taken <agent>]
- *       cherry-picks each agent's new commits onto the story's branch here, and copies its report to
- *       `.scratch/blind/<story id>/` in the primary checkout. Where they do not apply, the session
+ *       cherry-picks each agent's new commits onto the story's branch here, without what they change in the
+ *       story's specification or its feature's, which the operator approves. Where they do not apply, the session
  *       picks them by hand, and `--taken` says that it has. Where one agent's container is gone, it
  *       takes the other's work and exits 1
- *   node scripts/blind-agents.mjs send <story id> <implementer|test-writer> <file> [--review|--operator]
+ *   node scripts/blind-agents.mjs send <story id> <implementer|test-writer> <file> [--review|--gate|--operator]
  *       gives an agent that has finished a message, in the same conversation
+ *   node scripts/blind-agents.mjs amend <story id> [<file>...] [--operator]
+ *       gives both agents the story's specification and these files, as the branch's head has them, and
+ *       sets both to work on them. `--operator` gives a file that one of them changed, too, and `--` goes
+ *       before a name that starts with a dash. It may install packages in both clones, which takes
+ *       minutes. One cut short is run again: `wait` and `collect` exit 1 until then
  *   node scripts/blind-agents.mjs remove <story id> [--discard]
  *       deletes the containers, and keeps the traces, the record and the refs `refs/blind/<story id>/*`,
  *       which a later `start` goes on from. Refuses while an agent holds work not collected, committed
@@ -98,6 +122,7 @@ import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gitEnv, gitIn, gitOk } from '../tools/lib/git-env.ts'
 import { readPolicy } from '../tools/lib/policy.ts'
+import { reviewedText } from './check-design-approval.mjs'
 import { namesTask, PRODUCT_INSTALL } from './doctor.mjs'
 import { specHeader } from './hooks/_shared.mjs'
 
@@ -125,7 +150,9 @@ class Refusal extends Error {
 
 function dockerRaw(args, { input, env, encoding = 'utf8' } = {}) {
   const r = spawnSync(process.env.BLIND_AGENTS_DOCKER || 'docker', args, { input, encoding, env: { ...process.env, ...env }, maxBuffer: 1024 * 1024 * 1024 })
-  if (r.error) throw new Refusal(`docker could not start (${r.error.message}). The blind agents each run in a container: start Docker on this machine, and run this again.`)
+  // The dev container sets REPO_WORKSPACE, and holds no docker.
+  if (r.error && process.env.REPO_WORKSPACE) throw new Refusal('this is the dev container, which has no Docker, so no blind agent can run here. `blind-story.md` of the `work` skill says how a story goes on.')
+  if (r.error) throw new Refusal(`docker could not start (${r.error.message}). The blind agents each run in a container. Ask the operator to start Docker on this machine, and run this again. Do not build the story without it.`)
   return r
 }
 function docker(args, options) {
@@ -141,7 +168,7 @@ const insideOk = (container, script, args = [], dir = REPO) => dockerRaw(execArg
 
 function requireDocker() {
   const r = dockerRaw(['version', '--format', '{{.Server.Version}}'])
-  if (r.status !== 0) throw new Refusal(`Docker is not running: ${String(r.stderr).trim().split('\n')[0]}. The blind agents each run in a container. Ask the operator to start Docker, and run this again. Do not build the story without it.`)
+  if (r.status !== 0) throw new Refusal(`Docker does not answer: ${String(r.stderr).trim().split('\n')[0]}. The blind agents each run in a container. Ask the operator to start Docker, or to let this session reach it, and run this again. Do not build the story without it.`)
 }
 /** What `docker inspect` says, or null where there is no such thing. Any other failure is a refusal: it is no sign that nothing is there. */
 function look(args) {
@@ -152,7 +179,8 @@ function look(args) {
 }
 /** Starts a container that Docker stopped, whose files it keeps. Answers whether there is one at all. */
 function awake(container) {
-  const r = look(['inspect', '--format', '{{.State.Running}}', container])
+  // Its network has the same name, and `inspect` alone would find that where the container is gone.
+  const r = look(['inspect', '--type', 'container', '--format', '{{.State.Running}}', container])
   if (r === null) return false
   if (r.stdout.trim() !== 'true') docker(['start', container])
   return true
@@ -172,7 +200,12 @@ function setUp(story) {
 }
 function readState(at) {
   if (!existsSync(at.stateFile)) throw new Refusal(`${at.story} has no blind agents here. \`start\` makes them.`)
-  return JSON.parse(readFileSync(at.stateFile, 'utf8'))
+  return known(at.stateFile)
+}
+/** A story's state or record, with what a version of this script that kept less did not write. */
+function known(file) {
+  const state = JSON.parse(readFileSync(file, 'utf8'))
+  return { given: Object.fromEntries(AGENTS.map((agent) => [agent, []])), shared: {}, giving: null, untold: null, operator: [], ...state, excused: [state.excused ?? []].flat() }
 }
 /** Whole or not at all, so that an interrupted write loses no count. */
 function writeJson(file, value) {
@@ -255,6 +288,33 @@ function storyBranch(at) {
   return branch
 }
 
+/** The path of the story's specification. Refuses one that is not approved, or whose text changed since its approval was recorded. */
+function approvedSpec(at) {
+  const spec = `${at.policy.specDirectory}/${at.story}.md`
+  const text = (commit) => (gitOk(at.git, ['cat-file', '-e', `${commit}:${spec}`]) ? at.git(['show', `${commit}:${spec}`]) : '')
+  const now = text('HEAD')
+  if (!specHeader(now).approved) throw new Refusal(`${spec} is not an approved specification at this branch's head, and both agents work from it. The \`specify\` skill writes it, and its § 9 records the operator's approval.`)
+  const approval = (one) => /^\*\*Approval:\*\*.*$/m.exec(one)?.[0]
+  if (!approval(now)) return spec
+  // The oldest of the newest commits that cite this same review: the one that recorded it.
+  let recorded = now
+  for (const commit of at.git(['log', '--format=%H', '--', spec]).split('\n').filter(Boolean)) {
+    if (approval(text(commit)) !== approval(now)) break
+    recorded = text(commit)
+  }
+  if (reviewedText(recorded) !== reviewedText(now)) throw new Refusal(`${spec} changed after its approval was recorded, so the operator has not approved this text. Give it a new review, as the \`specify\` skill § 9 says.`)
+  return spec
+}
+/** The texts the operator approves, which no agent changes: the story's specification and its feature's. */
+function approvedTexts(at) {
+  const spec = `${at.policy.specDirectory}/${at.story}.md`
+  const { feature } = specHeader(gitOk(at.git, ['cat-file', '-e', `HEAD:${spec}`]) ? at.git(['show', `HEAD:${spec}`]) : '')
+  return [spec, ...(feature ? [`${at.policy.specDirectory}/${feature}.md`] : [])]
+}
+
+/** Those texts as the branch's head has them, for `give`. The feature's is named to the agents only where one lacked it. */
+const approvedNow = (at) => approvedTexts(at).map((file, i) => ({ file, entry: entryOf(at, 'HEAD', file), quiet: i > 0 }))
+
 /** The credential both agents sign in with, as the variable Claude Code reads it from. */
 function credential() {
   const command = process.env.BLIND_AGENT_CREDENTIAL_COMMAND
@@ -312,10 +372,16 @@ const telemetry = (at, agent) => ({
   OTEL_RESOURCE_ATTRIBUTES: `asdlc.agent=${agent},asdlc.story=${at.story}`,
   OTEL_LOG_TOOL_DETAILS: '1',
 })
-/** Copies out the report an agent wrote, which Git ignores in its clone. */
+/**
+ * Copies out the report an agent wrote, which Git ignores in its clone, and answers whether there was one.
+ * Where its last run wrote none, the copy of an earlier one is renamed, since it would read as this run's.
+ */
 function keepReport(at, agent) {
   const report = inside(at.name(agent), 'cat ".scratch/$1-report.md" 2>/dev/null || true', [agent])
-  if (report) writeFileSync(join(at.directory, `${agent}-report.md`), report)
+  const kept = join(at.directory, `${agent}-report.md`)
+  if (report) writeFileSync(kept, report)
+  else if (existsSync(kept)) renameSync(kept, join(at.directory, `${agent}-report-earlier.md`))
+  return Boolean(report)
 }
 /** Copies the traces out of the collector, unread. Where the collector is gone, the last copy stays. */
 function keepTraces(at, state) {
@@ -397,13 +463,10 @@ const storiesHere = () => new Set(docker(['ps', '-a', '--filter', `label=${LABEL
 
 function start(at, { brief }) {
   // What a story had when `remove` ended it: its contract, its brief, its counts and what each agent had made.
-  const before = existsSync(at.recordFile) ? JSON.parse(readFileSync(at.recordFile, 'utf8')) : null
+  const before = existsSync(at.recordFile) ? known(at.recordFile) : null
   if (brief === undefined ? !before : !existsSync(brief)) throw new Refusal('usage: start <story id> --brief <file>, where the file holds what both agents are told', 2)
   const branch = storyBranch(at)
-  const spec = `${at.policy.specDirectory}/${at.story}.md`
-  if (!gitOk(at.git, ['cat-file', '-e', `HEAD:${spec}`]) || !specHeader(at.git(['show', `HEAD:${spec}`])).approved) {
-    throw new Refusal(`${spec} is not an approved specification at this branch's head, and both agents work from it. The \`specify\` skill writes it.`)
-  }
+  const spec = approvedSpec(at)
   for (const agent of AGENTS) if (!gitOk(at.git, ['cat-file', '-e', `HEAD:.claude/agents/${agent}.md`])) throw new Refusal(`this branch holds no .claude/agents/${agent}.md, so there is no ${agent} to launch`)
   if (!gitOk(at.git, ['rev-parse', '--verify', '--quiet', TRUNK])) throw new Refusal('there is no origin/main here to give the agents')
   if (existsSync(at.stateFile)) throw new Refusal(`${at.story} has blind agents already. \`wait\`, \`collect\` and \`send\` go on with them, and \`remove\` ends them.`)
@@ -419,11 +482,13 @@ function start(at, { brief }) {
   for (const { collected } of [{ collected: contract }, ...Object.values(agents)]) {
     if (!gitOk(at.git, ['cat-file', '-e', `${collected}^{commit}`])) throw new Refusal(`${at.story} was worked blind before, from commits this repository no longer holds (${collected.slice(0, 7)}). Its branch holds both agents' work, which neither may see, so the operator decides how it goes on.`)
   }
-  if (before && !gitOk(at.git, ['diff', '--quiet', contract, 'HEAD', '--', spec])) {
-    throw new Refusal(`${spec} has changed since ${at.story} was worked blind from ${contract.slice(0, 7)}, and this branch holds both agents' work on the older one. The operator decides: to work it afresh, take that work off the branch and delete ${at.recordFile}.`)
-  }
   for (const agent of before ? AGENTS : []) {
-    const missing = at.git(['cherry', '-v', 'HEAD', agents[agent].collected, contract]).split('\n').filter((line) => line.startsWith('+'))
+    const missing = at.git(['cherry', '-v', '--no-abbrev', 'HEAD', agents[agent].collected, contract]).split('\n').filter((line) => line.startsWith('+') && !before.given[agent].includes(line.split(' ')[1])).map((line) => {
+      // What `collect` left out of a commit is not missing, and must not come back this way.
+      const commit = line.split(' ')[1]
+      const pick = without(at, commit, approvedTexts(at))
+      return pick === null ? '' : pick === commit ? line : at.git(['cherry', '-v', '--no-abbrev', 'HEAD', pick, `${commit}^`]).trim()
+    }).filter((line) => line.startsWith('+'))
     if (missing.length) console.log(`${agent}: these commits were collected, and ${branch} does not hold them as they were made. Where nobody picked them by hand, \`git cherry-pick\` brings each back:\n${missing.join('\n')}`)
   }
   const label = ['--label', `${LABEL}=${at.project}/${at.story}`]
@@ -460,25 +525,46 @@ function start(at, { brief }) {
       inside(container, 'mkdir -p repo run && cat > run/story.bundle', [], { dir: HOME, input: bundle.stdout })
       inside(container, 'git init -q && git fetch -q --no-tags ../run/story.bundle "$1:$2" "$3:$3" && git symbolic-ref HEAD "$2" && git reset -q --hard && rm ../run/story.bundle', [refOf(at, agent), `refs/heads/${branch}`, TRUNK])
       inside(container, 'git config user.name "$1" && git config user.email "$2"', identity)
-      // What the clone itself holds, since this worktree may hold a package that the other agent added.
-      const packages = inside(container, "git ls-files -z -- package-lock.json '*/package-lock.json'").split('\0').filter((file) => basename(file) === 'package-lock.json').map((file) => dirname(file))
-      for (const dir of packages) inside(container, 'cd "$1" && npm ci --no-audit --no-fund', [dir])
-      if (namesTask(inside(container, 'cat tasks.toml 2>/dev/null || true'), PRODUCT_INSTALL)) inside(container, `mise run ${PRODUCT_INSTALL}`)
+      install(container)
     }
     proveSeparate(at)
     const state = {
       story: at.story, branch, contract, started: new Date().toISOString(), seconds, agents, brief: before?.brief ?? readFileSync(brief, 'utf8'),
-      rounds: before?.rounds ?? 0, reviews: before?.reviews ?? 0, open: { rounds: [], reviews: [] }, excused: null, mended: [], undo: null, operator: before?.operator ?? [],
+      rounds: before?.rounds ?? 0, reviews: before?.reviews ?? 0, gates: before?.gates ?? 0, open: {}, given: Object.fromEntries(AGENTS.map((agent) => [agent, (before?.given[agent] ?? []).filter((commit) => isIn(at, commit, agents[agent].collected))])), shared: before?.shared ?? {}, giving: null, untold: before?.untold ?? null, excused: [], mended: [], undo: null, operator: before?.operator ?? [],
     }
     // Before the launches: one interrupted between them then reads as an agent to be sent on.
     writeState(at, state)
-    for (const agent of AGENTS) launch(at, state, agent, state.brief, key)
+    // The specification may have changed since `remove`, and each clone holds the one its agent last had.
+    // What `amend` gave on top of work that was then discarded went with that work, so it is given again, as it
+    // was: the branch's own copy may hold an agent's work by now. A text the operator approves goes as it now stands.
+    const texts = approvedTexts(at)
+    const lost = Object.entries(state.shared).filter(([file]) => !texts.includes(file)).map(([file, { entry, held }]) => ({ file, entry, agents: AGENTS.filter((agent) => !isIn(at, held[agent], agents[agent].collected)) }))
+    if (before) {
+      give(at, state, [...approvedNow(at), ...lost])
+      installGiven(at, state)
+    }
+    const text = state.untold ? CHANGED(state.untold.files) : state.brief
+    for (const agent of AGENTS) launch(at, state, agent, text, key)
+    state.untold = null
+    writeState(at, state)
   } catch (error) {
     destroy(at)
     rmSync(at.stateFile, { force: true })
     throw error
   }
   console.log(`${at.story}: the implementer and the test-writer each work in a container of their own, from ${contract.slice(0, 7)}${before ? `, with its own earlier commits and ${before.rounds} round(s) used` : ''}. Neither could read the other's. Next: node scripts/blind-agents.mjs wait ${at.story}`)
+}
+
+/** Installs what the clone itself names, since the story's worktree may hold a package that the other agent added. */
+function install(container) {
+  const packages = inside(container, "git ls-files -z -- package-lock.json '*/package-lock.json'").split('\0').filter((file) => basename(file) === 'package-lock.json').map((file) => dirname(file))
+  for (const dir of packages) inside(container, 'cd "$1" && npm ci --no-audit --no-fund', [dir])
+  if (namesTask(inside(container, 'cat tasks.toml 2>/dev/null || true'), PRODUCT_INSTALL)) inside(container, `mise run ${PRODUCT_INSTALL}`)
+}
+
+/** Installs in both clones where what was given may name a package. */
+function installGiven(at, state) {
+  if (state.untold?.files.some((file) => !file.startsWith(`${at.policy.specDirectory}/`))) for (const agent of AGENTS) install(at.name(agent))
 }
 
 /**
@@ -489,7 +575,12 @@ function launch(at, state, agent, text, key) {
   const container = at.name(agent)
   const { session } = state.agents[agent]
   const known = insideOk(container, '[ -n "$(find .claude/projects -name "$1.jsonl" 2>/dev/null)" ]', [session], HOME)
-  inside(container, 'cat > message.md && rm -f exit began', [], { dir: RUN, input: known || text === state.brief ? text : `${state.brief}\n\n${text}` })
+  // Said here and not in the brief, so that no session forgets it: each agent's prompt goes by it.
+  const other = AGENTS.find((name) => name !== agent)
+  const opening = `You are the \`${agent}\` of story ${at.story}, in a container of your own. The \`${other}\` works beside you, on the same story in another container.\n\n${state.brief}`
+  // So that a run that writes no report leaves none, and not the one before it.
+  inside(container, 'rm -f ".scratch/$1-report.md"', [agent])
+  inside(container, 'cat > message.md && rm -f exit began', [], { dir: RUN, input: known ? text : text === state.brief ? opening : `${opening}\n\n${text}` })
   const env = { ...telemetry(at, agent), ...(process.env.ANTHROPIC_MODEL ? { ANTHROPIC_MODEL: process.env.ANTHROPIC_MODEL } : {}) }
   // `-e NAME` alone takes the value from docker's own environment, so no command line holds the credential.
   const flags = ['-d', ...Object.entries(env).flatMap(([name, value]) => ['-e', `${name}=${value}`]), ...Object.keys(key).flatMap((name) => ['-e', name])]
@@ -528,6 +619,9 @@ function told(agent, now) {
   return `${agent}: finished${cost}`
 }
 
+/** What to say where an `amend` was cut short, or null: the runs that ended by then were on what the agents held before it. */
+const unfinished = (at, state) => (state.giving || state.untold ? `an \`amend\` did not finish, so the ${(state.giving ? AGENTS : state.untold.agents).join(' and the ')} did the last work without what it changes. Run \`amend ${at.story}\` again, and \`wait\`, before you go by their work.` : null)
+
 async function wait(at, { seconds = 540 }) {
   requireDocker()
   const state = readState(at)
@@ -537,6 +631,14 @@ async function wait(at, { seconds = 540 }) {
     const working = now.some(({ is }) => is === 'working')
     if (!working || Date.now() >= until) {
       AGENTS.forEach((agent, i) => console.log(told(agent, now[i])))
+      if (!working) {
+        AGENTS.forEach((agent, i) => { if (now[i].is === 'ended' && !keepReport(at, agent)) console.log(`${agent}: left no report of this run`) })
+        console.log(`reports: ${at.directory}`)
+        if (unfinished(at, state)) {
+          console.log(unfinished(at, state))
+          return 1
+        }
+      }
       if (!working) return now.every((one) => one.is === 'ended' && !one.failed) ? 0 : 1
       console.log('Run this again.')
       return STILL_WORKING
@@ -556,6 +658,61 @@ function watch(at) {
   if (!lines.length) console.log('no tool call has been traced yet')
 }
 
+/** Brings an agent's commits since `collected` into its ref here. */
+function fetchWork(at, state, agent, since) {
+  const bundle = join(at.directory, `${agent}.bundle`)
+  // Nothing where the agent has nothing since, as when it dropped a commit: Git makes no empty bundle.
+  const work = inside(at.name(agent), '[ "$(git rev-list --count "$1..HEAD")" = 0 ] || git bundle create --quiet - "$1..HEAD"', [since], { encoding: 'buffer' })
+  if (work.length === 0) {
+    // So that a commit it has dropped since the last look is no longer taken for its work.
+    at.git(['update-ref', refOf(at, agent), since])
+    return
+  }
+  writeFileSync(bundle, work)
+  at.git(['fetch', '--quiet', '--no-tags', bundle, `+HEAD:${refOf(at, agent)}`])
+  rmSync(bundle)
+  // An agent that rebased its work gave what `amend` put there a new id. By its files, because the agent can write any message.
+  const same = (commit) => at.git(['diff-tree', '-r', '-z', '--no-renames', '--no-commit-id', commit]).split('\0').map((part) => part.replace(/^:\d+ (\d+) [0-9a-f]+ ([0-9a-f]+) .*$/, '$1 $2')).join('\0')
+  const given = new Map(state.given[agent].filter((commit) => gitOk(at.git, ['cat-file', '-e', `${commit}^{commit}`])).map((commit) => [same(commit), commit]))
+  for (const commit of at.git(['rev-list', '--no-merges', `--grep=^Blind-Amend: ${at.story}$`, `${since}..${refOf(at, agent)}`]).split('\n').filter(Boolean)) {
+    const was = state.given[agent].includes(commit) ? undefined : given.get(same(commit))
+    if (was === undefined) continue
+    state.given[agent].push(commit)
+    for (const { held } of Object.values(state.shared)) if (held[agent] === was) held[agent] = commit
+  }
+}
+/** Whether `commit` is in the history of `head`. A commit this repository does not hold is not. */
+const isIn = (at, commit, head) => Boolean(commit) && gitOk(at.git, ['merge-base', '--is-ancestor', commit, head])
+/** One file as a commit has it, as `git ls-tree` prints it: its mode, its object and its path. Empty where it has none. */
+const lsTree = (commit, file) => ['ls-tree', '-z', '--full-tree', commit, '--', file]
+const entryOf = (at, commit, file) => at.git(lsTree(commit, file))
+/** What `git update-index -z --index-info` takes to put one entry there, or to take the file out. */
+const indexLine = (file, entry) => (entry === '' ? `0 ${'0'.repeat(40)}\t${file}\0` : entry.replace(/^(\d+) blob /, '$1 '))
+/** A commit with its changes to `files` left out: itself where it has none, and null where it has no other. */
+function without(at, commit, files) {
+  if (at.git(['diff-tree', '-r', '--no-renames', '--no-commit-id', '--name-only', commit, '--', ...files]) === '') return commit
+  const index = join(at.directory, 'without.index')
+  const [name, email, date, message] = ['%an', '%ae', '%aI', '%B'].map((format) => at.git(['log', '-1', `--format=${format}`, commit]).trim())
+  const git = gitIn(at.root, { ...gitEnv(), GIT_INDEX_FILE: index, GIT_AUTHOR_NAME: name, GIT_AUTHOR_EMAIL: email, GIT_AUTHOR_DATE: date })
+  try {
+    git(['read-tree', commit])
+    git(['update-index', '-z', '--index-info'], files.map((file) => indexLine(file, entryOf(at, `${commit}^`, file))).join(''))
+    const tree = git(['write-tree']).trim()
+    return tree === at.git(['rev-parse', `${commit}^^{tree}`]).trim() ? null : git(['commit-tree', tree, '-p', `${commit}^`], message).trim()
+  } finally {
+    rmSync(index, { force: true })
+  }
+}
+/** Lets one message to an agent go uncounted, once between two collects: a session that never gets it right would otherwise go on for free. */
+function excuse(at, state, agent) {
+  if (!state.mended.includes(agent)) {
+    state.excused.push(agent)
+    state.mended.push(agent)
+    writeState(at, state)
+  }
+  return state.excused.includes(agent) ? ' That message is not counted as a round.' : ''
+}
+
 function collect(at, { taken }) {
   if (taken !== undefined && !AGENTS.includes(taken)) throw new Refusal(`usage: collect <story id> [--taken <${AGENTS.join('|')}>]`, 2)
   const state = readState(at)
@@ -572,12 +729,14 @@ function collect(at, { taken }) {
     throw new Refusal(`an earlier \`collect\` was interrupted as it took back the ${state.undo.agent}'s commits, which did not apply. Some of them may be on ${branch}, after ${state.undo.from.slice(0, 7)}. Look at \`git log ${state.undo.from.slice(0, 7)}..\`: \`git reset --hard ${state.undo.from.slice(0, 7)}\` takes them all back. Or pick the rest by hand, and say \`--taken ${state.undo.agent}\`.`)
   }
   state.undo = null
+  finishGiving(at, state, gone)
+  const texts = approvedTexts(at)
   keepTraces(at, state)
   for (const agent of AGENTS) {
     if (gone.includes(agent)) continue
     const container = at.name(agent)
     const own = state.agents[agent]
-    keepReport(at, agent)
+    if (!keepReport(at, agent)) console.log(`${agent}: left no report of its last run`)
     const loose = inside(container, 'git status --porcelain').trim()
     if (loose) console.log(`${agent}: left changes it did not commit, which stay in its container:\n${loose}`)
     const head = inside(container, 'git rev-parse HEAD').trim()
@@ -587,29 +746,24 @@ function collect(at, { taken }) {
     }
     const ref = refOf(at, agent)
     if (taken === agent) {
-      if (!gitOk(at.git, ['rev-parse', '--verify', '--quiet', ref]) || at.git(['rev-parse', ref]).trim() !== head) throw new Refusal(`the ${agent} has commits this repository has never held, so they cannot have been picked by hand. \`collect\` first.`)
+      if (state.offered?.[agent] !== head) throw new Refusal(`the ${agent} has commits that no \`collect\` has asked you to pick by hand. \`collect\` first.`)
       own.collected = head
       writeState(at, state)
       console.log(`${agent}: taken by hand, up to ${head.slice(0, 7)}`)
       continue
     }
     if (!insideOk(container, 'git merge-base --is-ancestor "$1" HEAD && [ -z "$(git rev-list --merges "$1"..HEAD)" ]', [own.collected])) {
-      // Once between two collects: a session that never gets it right would otherwise go on for free.
-      if (!state.mended.includes(agent)) {
-        state.excused = agent
-        state.mended.push(agent)
-        writeState(at, state)
-      }
-      throw new Refusal(`the ${agent} rewrote commits already collected, or made a merge commit, so its work cannot be added to ${branch}. Tell it to put its work on top of ${own.collected.slice(0, 7)}, one commit after another.${state.excused === agent ? ' That message is not counted as a round.' : ''}`)
+      throw new Refusal(`the ${agent} rewrote commits already collected, or made a merge commit, so its work cannot be added to ${branch}. Tell it to put its work on top of ${own.collected.slice(0, 7)}, one commit after another.${excuse(at, state, agent)}`)
     }
-    const bundle = join(at.directory, `${agent}.bundle`)
-    writeFileSync(bundle, inside(container, 'git bundle create --quiet - "$1..HEAD"', [own.collected], { encoding: 'buffer' }))
-    at.git(['fetch', '--quiet', '--no-tags', bundle, `+HEAD:${ref}`])
-    rmSync(bundle)
+    fetchWork(at, state, agent, own.collected)
     const [from, first] = [at.git(['rev-parse', 'HEAD']).trim(), own.collected]
-    for (const commit of at.git(['rev-list', '--reverse', `${first}..${ref}`]).split('\n').filter(Boolean)) {
-      try {
-        at.git(['cherry-pick', '--allow-empty', commit])
+    // What `amend` gave it came from this branch. What it wrote into a text the operator approves goes no further.
+    const picks = at.git(['rev-list', '--reverse', `${first}..${ref}`]).split('\n').filter(Boolean).map((commit) => ({ commit, pick: state.given[agent].includes(commit) ? null : without(at, commit, texts), given: state.given[agent].includes(commit) }))
+    const barred = picks.filter(({ commit, pick, given }) => !given && pick !== commit)
+    if (barred.length) console.log(`${agent}: changed ${texts.join(' or ')} in ${barred.map(({ commit }) => commit.slice(0, 7)).join(', ')}, which only the operator's approval may do. Those changes are left out of ${branch}. Read them: they may be a question the ${agent} did not ask. Its clone holds them until an \`amend\`.`)
+    for (const { commit, pick } of picks) {
+      if (pick) try {
+        at.git(['cherry-pick', '--allow-empty', pick])
       } catch (error) {
         const files = at.git(['diff', '--name-only', '--diff-filter=U']).trim()
         // The branch holds this change already: the other agent made the same one, or an earlier
@@ -618,11 +772,12 @@ function collect(at, { taken }) {
         else {
           own.collected = first
           state.undo = { agent, from }
+          state.offered = { ...state.offered, [agent]: head }
           writeState(at, state)
           at.git(['reset', '--quiet', '--hard', from])
           state.undo = null
           writeState(at, state)
-          throw new Refusal(`the ${agent}'s commits do not apply to ${branch}${files ? `, in ${files.split('\n').join(', ')}` : `: ${error.message}`}. None of them were kept. Neither agent can see the other's side, so pick them yourself: \`git cherry-pick ${first.slice(0, 7)}..${ref}\`, keep what both need, and then \`collect ${at.story} --taken ${agent}\`.`)
+          throw new Refusal(`the ${agent}'s commits do not apply to ${branch}${files ? `, in ${files.split('\n').join(', ')}` : `: ${error.message}`}. None of them were kept. Neither agent can see the other's side, so pick them yourself: \`git cherry-pick ${picks.filter((one) => one.pick).map((one) => one.pick.slice(0, 10)).join(' ')}\`, keep what both need, and then \`collect ${at.story} --taken ${agent}\`.`)
         }
       }
       own.collected = commit
@@ -630,35 +785,38 @@ function collect(at, { taken }) {
     }
     console.log(`${agent}: ${at.git(['rev-list', '--count', `${from}..HEAD`]).trim()} commit(s) added to ${branch}`)
   }
-  Object.assign(state, { open: { rounds: [], reviews: [] }, excused: null, mended: [] })
+  Object.assign(state, { open: {}, excused: [], mended: [] })
   writeState(at, state)
   console.log(`reports: ${at.directory}`)
   if (gone.length) throw new Refusal(`the ${gone.map((agent) => told(agent, { is: 'gone' })).join('. The ')}. The other agent's work is collected.`)
+  if (unfinished(at, state)) throw new Refusal(unfinished(at, state))
 }
 
+/** The commits an agent made itself, as last fetched: all since the contract but those `amend` put there. */
+const made = (at, state, agent) => at.git(['rev-list', `${state.contract}..${refOf(at, agent)}`]).split('\n').filter((commit) => commit && !state.given[agent].includes(commit))
 /** Text as its words and numbers alone, so that punctuation and spacing hide no quotation. */
 const words = (text) => ` ${(text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).join(' ')} `
 /** The first line of `text` that the other agent added, and that this agent could not have read elsewhere, or null. */
 function quotes(at, state, agent, text) {
-  const ref = refOf(at, AGENTS.find((name) => name !== agent))
-  if (!gitOk(at.git, ['rev-parse', '--verify', '--quiet', ref])) return null
-  const addedIn = (range) => at.git(['log', '--format=', '--unified=0', '--no-ext-diff', '--no-color', '-p', range]).split('\n').filter((line) => /^\+(?!\+\+ )/.test(line)).map((line) => line.slice(1).trim())
-  const own = new Set(gitOk(at.git, ['rev-parse', '--verify', '--quiet', refOf(at, agent)]) ? addedIn(`${state.contract}..${refOf(at, agent)}`).map(words) : [])
-  const known = at.git(['ls-tree', '-r', '--name-only', '-z', state.contract, '--', `${at.policy.specDirectory}/`]).split('\0').filter((path) => path.endsWith('.md')).map((path) => words(at.git(['show', `${state.contract}:${path}`]))).join('')
+  const addedBy = (one) => (made(at, state, one).length === 0 ? '' : at.git(['log', '--no-walk=unsorted', '--format=', '--unified=0', '--no-ext-diff', '--no-color', '-p', ...made(at, state, one)])).split('\n').filter((line) => /^\+(?!\+\+ )/.test(line)).map((line) => line.slice(1).trim())
+  const own = new Set(addedBy(agent).map(words))
+  // Its own clone as last fetched, which holds what `amend` gave it as well as the contract.
+  const collected = refOf(at, agent)
+  const known = at.git(['ls-tree', '-r', '--name-only', '-z', collected, '--', `${at.policy.specDirectory}/`]).split('\0').filter((path) => path.endsWith('.md')).map((path) => words(at.git(['show', `${collected}:${path}`]))).join('')
   const said = words(text)
-  return addedIn(`${state.contract}..${ref}`).find((line) => {
+  return addedBy(AGENTS.find((name) => name !== agent)).find((line) => {
     const its = words(line)
-    return its.trim().split(' ').length >= QUOTED_WORDS_MIN && said.includes(its) && !known.includes(its) && !own.has(its) && !gitOk(at.git, ['grep', '-qF', '-e', line, state.contract])
+    return its.trim().split(' ').length >= QUOTED_WORDS_MIN && said.includes(its) && !known.includes(its) && !own.has(its) && !gitOk(at.git, ['grep', '-qF', '-e', line, state.contract]) && !gitOk(at.git, ['grep', '-qF', '-e', line, collected]) && !gitOk(at.git, ['grep', '-qF', '-e', line, TRUNK])
   }) ?? null
 }
 
 /**
- * Charges a message to `kind`, `rounds` or `reviews`, unless the round it belongs to is open already. A
+ * Charges a message to `kind`, `rounds`, `reviews` or `gates`, unless the round it belongs to is open already. A
  * second message to one agent with no `collect` between is a round of its own. Answers false when there
  * is no round left.
  */
 function charge(state, kind, agent, most) {
-  const open = state.open[kind]
+  const open = (state.open[kind] ??= [])
   if (open.length && !open.includes(agent)) open.push(agent)
   else if (state[kind] >= most) return false
   else {
@@ -668,13 +826,14 @@ function charge(state, kind, agent, most) {
   return true
 }
 
-function send(at, agent, file, { review, operator }) {
-  if (!AGENTS.includes(agent) || !file || !existsSync(file) || (review && operator)) throw new Refusal(`usage: send <story id> <${AGENTS.join('|')}> <file> [--review|--operator]`, 2)
+function send(at, agent, file, { review, gate, operator }) {
+  if (!AGENTS.includes(agent) || !file || !existsSync(file) || [review, gate, operator].filter(Boolean).length > 1) throw new Refusal(`usage: send <story id> <${AGENTS.join('|')}> <file> [--review|--gate|--operator]`, 2)
   const state = readState(at)
   requireDocker()
   const now = standing(at, state, agent)
   if (now.is === 'working') throw new Refusal(`the ${agent} is still working. \`wait\` first.`, STILL_WORKING)
   if (now.is === 'gone') throw new Refusal(`the ${told(agent, now)}.`)
+  if (state.giving || state.untold?.agents.includes(agent)) throw new Refusal(`an \`amend\` did not finish, so the ${agent} has not been told what changed. Run \`amend ${at.story}\` first.`)
   const text = readFileSync(file, 'utf8')
   const line = operator ? null : quotes(at, state, agent, text)
   if (line !== null) throw new Refusal(`the message quotes the ${AGENTS.find((name) => name !== agent)}'s work, which the ${agent} may not see: ${JSON.stringify(line)}. Name the criterion, the input and the two results in your own words.`)
@@ -682,7 +841,9 @@ function send(at, agent, file, { review, operator }) {
   if (operator) state.operator.push({ at: new Date().toISOString(), agent, text })
   else if (review) {
     if (!charge(state, 'reviews', agent, bound(at.policy, 'reviewMaxRounds') - 1)) throw new Refusal(`${state.reviews} round(s) of a reviewer's gaps have gone in, and \`reviewMaxRounds\` allows no more. Give the operator each gap still open.`)
-  } else if (state.excused === agent) state.excused = null
+  } else if (gate) {
+    if (!charge(state, 'gates', agent, bound(at.policy, 'rootCauseMaxFixes'))) throw new Refusal(`${state.gates} round(s) of what a gate or a check names have gone in, and \`rootCauseMaxFixes\` allows no more. Give the operator each one still red, and what was tried.`)
+  } else if (state.excused.includes(agent)) state.excused = state.excused.filter((one) => one !== agent)
   else if (!lost && !charge(state, 'rounds', agent, bound(at.policy, 'blindMaxRounds'))) {
     throw new Refusal(`${state.rounds} round(s) between the two agents are used up, and \`blindMaxRounds\` allows ${at.policy.blindMaxRounds}. The operator decides now: for each failing test, give them the criterion, what the test expects, what the code does, and what you decided in each round. \`--operator\` carries their answer.`)
   }
@@ -695,9 +856,152 @@ function send(at, agent, file, { review, operator }) {
   console.log(`${agent}: told. Rounds used: ${state.rounds} of ${at.policy.blindMaxRounds}.`)
 }
 
+/** What both agents are told after `amend`. In the script's own words, because a message of the session's is a round. */
+const CHANGED = (files) => `What you work from has changed. The session put its version of these files into your clone, in a commit on top of your work:
+
+${files.map((file) => `- ${file}`).join('\n')}
+
+Read them again, the whole specification first. Bring your work into line with them, go on with what you could not do before, and run it as your instructions say. Then write the report again. Where nothing of yours had to change, the report says so.
+`
+/** Files that name packages and hold no reading of a criterion. */
+const MANIFESTS = ['package.json', 'package-lock.json', 'npm-shrinkwrap.json', 'pnpm-lock.yaml', 'yarn.lock', 'bun.lock', 'pyproject.toml', 'uv.lock', 'poetry.lock', 'requirements.txt', 'Cargo.toml', 'Cargo.lock', 'go.mod', 'go.sum', 'Gemfile', 'Gemfile.lock', 'composer.json', 'composer.lock', 'Directory.Packages.props', 'packages.lock.json']
+
+/**
+ * Puts these versions of files into each clone that differs, as one commit on top of what its agent
+ * made. Whole files, because a patch would show what lies beside a change, and would not apply where the
+ * agents' own work does. The commits are made in both clones before either moves, and the state names them
+ * first, so that whatever command comes after an interruption can finish. `shared` keeps each version, for a
+ * `start` after work was discarded. The operator's `decision` is kept in the same write, so that it is on
+ * record whatever fails later, and once.
+ */
+function give(at, state, files, decision = []) {
+  const giving = {}
+  const changed = new Set()
+  const shared = structuredClone(state.shared)
+  for (const agent of AGENTS) {
+    const container = at.name(agent)
+    const its = files.filter(({ agents }) => !agents || agents.includes(agent))
+    const differ = its.filter(({ file, entry }) => inside(container, 'git "$@"', lsTree('HEAD', file)) !== entry)
+    for (const { file } of differ) changed.add(file)
+    if (differ.length) {
+      // A file that Git does not know, in the place of a folder that a given file needs, counts as well.
+      const loose = inside(container, `git --literal-pathspecs status --porcelain --ignored --untracked-files=all -- "$@"
+        for file; do while file=$(dirname "$file"); [ "$file" != . ]; do
+          if [ -e "$file" ] && [ ! -d "$file" ] && ! git --literal-pathspecs ls-files --error-unmatch -- "$file" >/dev/null 2>&1; then echo "?? $file"; fi
+        done; done`, differ.map(({ file }) => file)).trim()
+      if (loose) throw new Refusal(`the ${agent} left changes to these files that it did not commit, so neither agent got any:\n${loose}\nHave it take them back, with \`send\`.${excuse(at, state, agent)}`)
+      for (const { file, entry } of differ.filter((one) => one.entry !== '')) {
+        const blob = spawnSync('git', ['cat-file', 'blob', entry.split(/[ \t]/)[2]], { cwd: at.root, env: gitEnv(), maxBuffer: 1024 * 1024 * 1024 })
+        if (blob.status !== 0) throw new Refusal(`could not read ${file}: ${blob.stderr}`)
+        inside(container, 'git hash-object -w --stdin', [], { input: blob.stdout })
+      }
+      // In an index of its own, so that the clone does not change until both commits are there.
+      giving[agent] = inside(container, `GIT_INDEX_FILE=$(git rev-parse --absolute-git-dir)/given.index; export GIT_INDEX_FILE
+        rm -f "$GIT_INDEX_FILE.lock"; git read-tree HEAD && git update-index -z --index-info && tree=$(git write-tree) && rm "$GIT_INDEX_FILE" && git commit-tree "$tree" -p HEAD -m "$1"`,
+      [`Take the session's version of ${differ.map(({ file }) => file).join(', ')}\n\nBlind-Amend: ${at.story}`], { input: differ.map(({ file, entry }) => indexLine(file, entry)).join('') }).trim()
+    }
+    const holder = giving[agent] ?? inside(container, 'git rev-parse HEAD').trim()
+    for (const { file, entry } of its) shared[file] = { entry, held: { ...shared[file]?.held, [agent]: holder } }
+  }
+  if (!Object.keys(giving).length) return
+  Object.assign(state, { giving, shared, untold: { files: [...new Set([...(state.untold?.files ?? []), ...files.filter(({ file, agents, quiet }) => changed.has(file) || (!quiet && agents?.length !== 0)).map(({ file }) => file)])], agents: AGENTS }, operator: [...state.operator, ...decision] })
+  writeState(at, state)
+  finishGiving(at, state)
+}
+/**
+ * Moves each clone to the commit `give` made in it. Done twice, it does no more than once. It writes the given
+ * files alone, which `give` found to hold no work, and moves the branch last. `git reset` would refuse a
+ * clone in the middle of a merge, and one that an earlier try had half moved. No agent works now, so a
+ * lock in the clone is one that a stopped container left.
+ */
+function finishGiving(at, state, gone = []) {
+  if (!state.giving) return
+  for (const [agent, commit] of Object.entries(state.giving)) {
+    if (gone.includes(agent)) continue
+    const own = state.agents[agent]
+    inside(at.name(agent), `set -e
+      dir=$(git rev-parse --absolute-git-dir); find "$dir" -type f -name '*.lock' -exec rm -f {} +
+      if git merge-base --is-ancestor "$1" HEAD; then exit 0; fi
+      changed() { git diff-tree -r -z --no-renames --name-only --diff-filter="$1" HEAD "$2" > "$dir/given.files"; [ -s "$dir/given.files" ]; }
+      if changed D "$1"; then git --literal-pathspecs rm -r -q -f --ignore-unmatch --pathspec-from-file="$dir/given.files" --pathspec-file-nul; fi
+      if changed d "$1"; then git --literal-pathspecs checkout -q "$1" --pathspec-from-file="$dir/given.files" --pathspec-file-nul; fi
+      rm -f "$dir/given.files"
+      git update-ref HEAD "$1"`, [commit])
+    if (!state.given[agent].includes(commit)) state.given[agent].push(commit)
+    fetchWork(at, state, agent, own.collected)
+    // Where there is work not collected beneath it, `collect` passes over this commit when it comes to it.
+    if (at.git(['rev-parse', `${commit}^`]).trim() === own.collected) own.collected = commit
+  }
+  state.giving = null
+  writeState(at, state)
+}
+
+function amend(at, named, { operator }) {
+  const state = readState(at)
+  const branch = storyBranch(at)
+  if (branch !== state.branch) throw new Refusal(`the agents started from ${state.branch}, and this checkout is on ${branch}`)
+  approvedSpec(at)
+  requireDocker()
+  for (const agent of AGENTS) {
+    const now = standing(at, state, agent)
+    if (now.is === 'working') throw new Refusal(`the ${agent} is still working. \`wait\` first.`, STILL_WORKING)
+    if (now.is === 'gone') throw new Refusal(`the ${told(agent, now)}.`)
+  }
+  finishGiving(at, state)
+  for (const agent of AGENTS) fetchWork(at, state, agent, state.agents[agent].collected)
+  const changedIn = (commits) => (commits.length ? at.git(['log', '--no-walk=unsorted', '--format=', '--name-only', '--no-renames', '-z', ...commits]).split(/[\0\n]/).filter(Boolean) : [])
+  const texts = approvedTexts(at)
+  for (const file of named) {
+    const entry = entryOf(at, 'HEAD', file)
+    // A folder, and a path not written as Git writes it, answer with something else than this file.
+    const isFile = (one) => /^\d+ blob /.test(one) && one.slice(one.indexOf('\t') + 1) === `${file}\0`
+    if (entry === '' ? !AGENTS.some((agent) => isFile(entryOf(at, refOf(at, agent), file))) : !isFile(entry)) throw new Refusal(`${file} is no file at this branch's head. Name each file by its path from the top of the repository.`)
+    // `collect` keeps an agent's words out of these, so the branch's copy shows nobody's work.
+    if (texts.includes(file)) continue
+    if (IMAGE_INPUTS.includes(file)) throw new Refusal(`the containers' image is built from ${file}, so a change to it cannot reach an agent that is already in one. The operator decides: to work the story afresh, \`remove ${at.story} --discard\`, take both agents' work off the branch and delete ${at.recordFile}.`)
+    for (const agent of AGENTS) {
+      const own = made(at, state, agent)
+      const loose = at.git(['rev-list', `${state.agents[agent].collected}..${refOf(at, agent)}`]).split('\n')
+      if (changedIn(own.filter((commit) => loose.includes(commit))).includes(file)) throw new Refusal(`the ${agent} changed ${file} in a commit that this branch does not hold yet. \`collect\` first, and give both the file that has its change too.`)
+      if (operator || MANIFESTS.includes(basename(file))) continue
+      if (changedIn(own).includes(file)) throw new Refusal(`the ${agent} changed ${file}, so it would show the other agent that work. Say in the specification what has to change, and leave the file to the ${agent}. Where that cannot do, the operator decides, and \`--operator\` gives it.`)
+      // The operator approves these, and a settled reading may well be in the words an agent used for it.
+      const line = entry === '' || (at.policy.beforeApprovalPaths ?? []).some((path) => file.startsWith(path)) ? null : quotes(at, state, AGENTS.find((name) => name !== agent), at.git(['show', `HEAD:${file}`]))
+      if (line !== null) throw new Refusal(`${file} holds a line of the ${agent}'s work, which the other agent may not see: ${JSON.stringify(line)}. Where the line gives nothing away, the operator decides, and \`--operator\` gives the file.`)
+    }
+  }
+  const key = credential()
+  const now = approvedNow(at)
+  give(at, state, [...now.map((one) => ({ ...one, quiet: one.quiet && !named.includes(one.file) })), ...[...new Set(named)].filter((file) => !texts.includes(file)).map((file) => ({ file, entry: entryOf(at, 'HEAD', file) }))],
+    operator ? [{ at: new Date().toISOString(), agent: 'both', text: `amend --operator: ${named.join(', ')}` }] : [])
+  if (!state.untold) throw new Refusal('both agents hold these files as this branch has them, and have been told. Commit what is to change, and name each file.')
+  installGiven(at, state)
+  if (!awake(at.collector)) console.log('the collector is gone, so these runs leave no trace')
+  const { files, agents } = state.untold
+  for (const [i, agent] of agents.entries()) {
+    launch(at, state, agent, CHANGED(files), key)
+    state.untold = i + 1 < agents.length ? { files, agents: agents.slice(i + 1) } : null
+    writeState(at, state)
+  }
+  console.log(`${at.story}: both agents hold ${files.join(', ')} as this branch has them, and are at work. No round is counted. Next: node scripts/blind-agents.mjs wait ${at.story}`)
+}
+
+/**
+ * The files each agent changed itself, as last collected, so that a reviewer sees whether one wrote both
+ * sides. Without the texts the operator approves, where `collect` leaves an agent's change out.
+ */
+function changed(at) {
+  const state = existsSync(at.stateFile) || !existsSync(at.recordFile) ? readState(at) : known(at.recordFile)
+  for (const agent of AGENTS) {
+    const files = made(at, state, agent).flatMap((commit) => at.git(['diff-tree', '-r', '-z', '--no-renames', '--no-commit-id', '--name-only', commit]).split('\0').filter((file) => file && !approvedTexts(at).includes(file)))
+    console.log(`${agent}:${files.length ? '' : ' nothing'}`)
+    for (const file of [...new Set(files)].sort()) console.log(`  ${file}`)
+  }
+}
+
 function destroy(at) {
   const left = []
-  for (const container of [...AGENTS.map(at.name), at.collector]) if (look(['inspect', container]) !== null && dockerRaw(['rm', '-f', container]).status !== 0) left.push(container)
+  for (const container of [...AGENTS.map(at.name), at.collector]) if (look(['inspect', '--type', 'container', container]) !== null && dockerRaw(['rm', '-f', container]).status !== 0) left.push(container)
   for (const agent of AGENTS) if (look(['network', 'inspect', at.name(agent)]) !== null && dockerRaw(['network', 'rm', at.name(agent)]).status !== 0) left.push(`the network ${at.name(agent)}`)
   return left
 }
@@ -706,6 +1010,7 @@ function remove(at, { discard }) {
   requireDocker()
   if (!discard) {
     const standings = AGENTS.map((agent) => [agent, standing(at, state, agent)])
+    if (standings.every(([, now]) => now.is !== 'gone' && now.is !== 'working')) finishGiving(at, state)
     for (const [agent, now] of standings) {
       const container = at.name(agent)
       if (now.is === 'gone') continue
@@ -728,6 +1033,7 @@ function remove(at, { discard }) {
   writeJson(at.recordFile, { ...state, removed: new Date().toISOString() })
   rmSync(at.stateFile)
   console.log(`${at.story}: both containers are gone. Rounds: ${state.rounds}, reviews' rounds: ${state.reviews}, the operator's decisions: ${state.operator.length}. Traces, reports and the record: ${at.directory}`)
+  if (state.giving || state.untold) console.log('an `amend` did not finish. A later `start` gives both agents what it changes, and tells them.')
 }
 
 async function main(argv) {
@@ -735,15 +1041,16 @@ async function main(argv) {
   const rest = []
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
-    if (['--brief', '--seconds', '--taken'].includes(arg)) flags[arg.slice(2)] = argv[++i]
-    else if (['--review', '--operator', '--discard'].includes(arg)) flags[arg.slice(2)] = true
+    if (arg === '--') rest.push(...argv.splice(i + 1))
+    else if (['--brief', '--seconds', '--taken'].includes(arg)) flags[arg.slice(2)] = argv[++i]
+    else if (['--review', '--gate', '--operator', '--discard'].includes(arg)) flags[arg.slice(2)] = true
     else if (arg.startsWith('-')) throw new Refusal(`unknown option ${arg}`, 2)
     else rest.push(arg)
   }
   if (flags.seconds !== undefined && !(Number(flags.seconds) >= 0)) throw new Refusal('--seconds takes a number', 2)
   if (flags.seconds !== undefined) flags.seconds = Number(flags.seconds)
   const [command, story, ...more] = rest
-  const commands = { start: onStory(start), wait, watch, collect: onStory(collect), remove: onStory(remove), send: onStory((at, options) => send(at, more[0], more[1], options)) }
+  const commands = { start: onStory(start), wait, watch, changed, collect: onStory(collect), remove: onStory(remove), send: onStory((at, options) => send(at, more[0], more[1], options)), amend: onStory((at, options) => amend(at, more, options)) }
   if (!Object.hasOwn(commands, command ?? '')) throw new Refusal(`usage: node scripts/blind-agents.mjs <${Object.keys(commands).join('|')}> <story id>`, 2)
   return (await commands[command](setUp(story), flags)) ?? 0
 }

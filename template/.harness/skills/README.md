@@ -13,4 +13,4 @@
 | `root-cause/` | Diagnose failures before attempting a fix; includes the source license |
 | `should-i-adopt/` | Assess an adoption decision and its integration costs |
 | `specify/` | Write one story's specification on its own branch, up to Gate 2: decision records, modules, contracts and the test plan; includes the test layers and a worked example |
-| `work/` | Work an issue: verify and claim it, have a story specified, hand it to the `implementer` agent, then review, integrate and close it |
+| `work/` | Work an issue: verify and claim it, have a story specified, hand it to the `implementer` agent, then review, integrate and close it; includes how a story's code and tests are written by two agents blind to each other |

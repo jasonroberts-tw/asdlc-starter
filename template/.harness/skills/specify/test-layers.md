@@ -11,7 +11,10 @@ protected.
 | Contract (optional) | A producer and consumer agree, when one exists or is being built alongside | Written from the test plan, before the code it exercises |
 | End-to-end | One or two regression paths through the whole system work | Written from the test plan; the first path is built in the walking skeleton |
 | Fitness function | An NFR target is met | Written from the criterion that states the target |
-| Mutation | The tests fail when the code they cover is changed | Run at Review on code changed in the feature |
+| Mutation | The tests fail when the code they cover is changed | Run by the implementing agent on its unit tests alone, and at Review on code changed in the feature |
+
+For a story worked blind (`blind-story.md` of the `work` skill), the `test-writer` agent writes every planned test, and never
+sees the code.
 
 Entry points include APIs, event handlers, CLIs and UI components. A UI component is tested at the
 functional layer by driving it through its public interface, rendering it and sending user events,
