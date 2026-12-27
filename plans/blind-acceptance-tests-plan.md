@@ -201,6 +201,7 @@ The root `README.md` changes too, and so do the `work` and `specify` cases of th
 - **`wait` takes several stories,** and returns once both agents of any one have ended. Waiting for one story after another would leave a finished one lying for up to `blindAgentMaxMinutes`.
 - **A story gives up its containers once its pull request is open with its checks passed,** where another story waits for a place. A sweep holds up to `fanOutMaxLanes` stories, 4, and `blindMaxStories` allows 2. A change the operator then asks for starts both agents again, in new conversations, which costs two runs.
 - **A lane still takes a story that is not worked blind,** such as one of a feature approved whole.
+- **After a merge, the sweep leaves out a blind story whose joined tests have not all passed.** The step rebased and pushed every open story that conflicts. A fresh review showed that this would push both agents' work while they still worked.
 
 ## What can still leak
 
@@ -270,4 +271,4 @@ The trials cost money, so each needs the operator's yes and a cap. The two earli
   - In all four, the traces show the mutation runs behind the score the `implementer` reported.
   - Two sessions named a commit to the `implementer` by an id its clone does not have. The step now says to name none.
 - **E6.** The 15 evaluation cases of `work`, `specify` and `fan-out-work`, the three skills this pull request changes, ran once each on 2026-12-26. All passed. `tests/skills/README.md` has the scores.
-- **Not verified.** Whether a real session keeps to `blindMaxRounds`. How many sandboxes a machine can hold at once. What the second agent costs on a story of ordinary size. What a mutation run costs in time. Whether the last spans arrive when a run is stopped. Whether a subscription's token works in the container.
+- **Not verified.** Whether a real session works a sweep of blind stories: the trial of pull request 3 has not run. Whether a real session keeps to `blindMaxRounds`. How many sandboxes a machine can hold at once. What the second agent costs on a story of ordinary size. What a mutation run costs in time. Whether the last spans arrive when a run is stopped. Whether a subscription's token works in the container.
