@@ -17,7 +17,10 @@
     "skills": "1.7.2",
     "smol-toml": "1.9.0"
   },
+  "//overrides": "Each override forces a fixed release past a parent's pin, which Dependabot cannot do. tar: the skills CLI 1.7.2 asks for ^7.5.20. glob and minimatch: Stryker 10 pins ~13.0.0 and ~10.2.4. Drop an override once its parent asks for the forced major version itself.",
   "overrides": {
+    "glob": "^14.0.6",
+    "minimatch": "^11.0.8",
     "tar": "^8.0.2"
   }
 }
