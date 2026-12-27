@@ -2,7 +2,7 @@
 
 **Written:** 2026-12-24
 
-**Status:** Approved by the operator on 2026-12-24, with a container for each agent. Pull requests 1 and 2 depart from the plan below in the ways § What pull request 1 changed and § What pull request 2 changed say.
+**Status:** Approved by the operator on 2026-12-24, with a container for each agent. Pull requests 1, 2 and 3 depart from the plan below in the ways § What pull request 1 changed, § What pull request 2 changed and § What pull request 3 changed say.
 
 **This is step 3 of the order in `docs/adr/0013-a-design-is-approved-per-story.md`.** One agent writes a story's acceptance tests from its approved specification while another builds the story, and neither can read the other's work. Where this plan and that record disagree, the record wins.
 
@@ -194,6 +194,13 @@ The root `README.md` changes too, and so do the `work` and `specify` cases of th
 - **`spec-reviewer` runs the mutation command again,** and does not read the traces for it. A rerun checks the score, where a trace shows only that something ran.
 - **A changed specification is pushed before every test passes,** because its new review needs it on GitHub. While an agent still has a question, the branch holds neither's work. After the joined run it holds both, and in a public repository the push shows them. Both have written theirs blind by then.
 - **A story in a sweep keeps today's way until pull request 3.** `fan-out-work` tells its lane so.
+
+### What pull request 3 changed
+
+- **The dispatcher works each blind story itself.** A lane agent for each story was the other way. It could not ask the operator what the two agents ask. It loses because one session reads the reports, tests and code of every story of the sweep.
+- **`wait` takes several stories,** and returns once both agents of any one have ended. Waiting for one story after another would leave a finished one lying for up to `blindAgentMaxMinutes`.
+- **A story gives up its containers once its pull request is open with its checks passed,** where another story waits for a place. A sweep holds up to `fanOutMaxLanes` stories, 4, and `blindMaxStories` allows 2. A change the operator then asks for starts both agents again, in new conversations, which costs two runs.
+- **A lane still takes a story that is not worked blind,** such as one of a feature approved whole.
 
 ## What can still leak
 
