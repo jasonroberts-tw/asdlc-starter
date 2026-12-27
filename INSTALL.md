@@ -182,15 +182,11 @@ Deploy again.
 
 ## 7. Deploy
 
-Deploy runs under the Template's mise toolchain, which provides its pinned bd and osv-scanner:
+Deploy runs under the Template's mise toolchain, which provides its pinned bd:
 
 ```sh
 (cd template && mise exec -- node ../scripts/deploy.mjs --values ../values.json --integrations "$INTEGRATIONS" "$TARGET")
 ```
-
-Deploy first runs the Template's dependency gate, and refuses a Template that gate refuses, because
-the Target's first pull request would fail the same gate. When it refuses, show the person the
-packages it names. Pass `--skip-deps-check` only when they say to Deploy the Template as it is.
 
 Deploy ends with `Deployed <integrations> into <target>`. Afterwards, `main` on origin holds one
 commit, and origin also holds the Tracker at `refs/dolt/data`:
@@ -223,9 +219,10 @@ and automation", and choose **New ruleset**, then **New branch ruleset**. Ask th
    approved on the pull request that later carries its code, so without that option the one approval
    would let the code merge unread. In `solo` mode, require no approval, because nobody can approve
    the operator's own pull request.
-4. Select the rule that requires status checks to pass, and add the check `gates`. GitHub names a
-   workflow's check after its job, and `gates` is the one job in the Target's
-   `.github/workflows/verify.yml`.
+4. Select the rule that requires status checks to pass, and add two checks. `gates` is the one job in
+   the Target's `.github/workflows/verify.yml`. `dependencies / osv-scan` comes from its
+   `.github/workflows/dependency-scan.yml`, and fails a pull request that adds a package version
+   with a known vulnerability. Without it in the rule, such a pull request can still merge.
 5. Create the ruleset.
 
 Then check that GitHub returns a `pull_request` rule and a `required_status_checks` rule for `main`:
@@ -248,10 +245,9 @@ plain words, and step 8 has to wait until the repository is public or its plan h
 
 ## 9. Turn on Dependabot security updates
 
-The Target's root `package-lock.json` holds the harness's packages. When an advisory lands on one
-of them, the Target's dependency gate warns for 7 days and then refuses every pull request. With
-Dependabot security updates on, GitHub opens a pull request that moves the package to its fixed
-release, usually within minutes. Deploy cannot turn this on, because it is a repository setting
+The Target's dependency scan reads only what a pull request adds. When an advisory lands on a package
+already on `main`, Dependabot is what reports it. With security updates on, GitHub also opens a pull
+request that moves the package to its fixed release. Deploy cannot turn this on, because it is a repository setting
 and needs a login that administers the repository. It works on a private repository on GitHub's
 free plan.
 
@@ -264,8 +260,9 @@ gh api "repos/$OWNER/$REPO/automated-security-fixes" --jq .enabled
 The last command prints `true`. On the host, the Target's doctor asks the same question and prints
 `[doctor] warn github:` with these two commands when the answer is no.
 
-Dependabot also raises an alert for each advisory that the Target's `osv-scanner.toml` accepts.
-Those alerts have no fixed release to move to, so they stay open until a person dismisses them.
+Dependabot cannot move a package past a version that its parent pins, so such an alert stays open. Repair
+it with an `overrides` entry in `package.json`, or for the harness's own packages take the Template's
+repair with an Update.
 
 ## 10. Set up Docker and a sign-in for the blind agents
 

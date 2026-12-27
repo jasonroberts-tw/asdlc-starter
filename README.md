@@ -142,22 +142,19 @@ what it checks is the one the next person weakens to get a push through.
 
 The secrets gate runs Betterleaks over commits rather than over the working tree. A token committed
 and then deleted in the next commit still reaches origin in the history, where anyone who can clone
-reads it until it is revoked. The dependency gate runs osv-scanner over every tracked lockfile,
-against the osv.dev advisory database. osv-scanner reads Python, Go and other ecosystems' lockfiles,
-whereas `npm audit` reads only `package-lock.json`. Both gates run at pre-push and in CI. A private
-GitHub repository gets neither check from GitHub without Advanced Security, and GitHub's checks do
-not run before a push. Decision records [0003](docs/adr/0003-scan-secrets-and-dependencies.md)
-and [0004](docs/adr/0004-scan-secrets-with-betterleaks.md) explain the choice of tools.
+reads it until it is revoked. That gate runs at pre-push and in CI. Decision records
+[0003](docs/adr/0003-scan-secrets-and-dependencies.md) and
+[0004](docs/adr/0004-scan-secrets-with-betterleaks.md) explain the choice of tool.
 
-An advisory on the harness's own lockfile, the root `package-lock.json`, is repaired in the
-Template and not in the Target. So in a Target the dependency gate warns of it for 7 days from its
-publish date, and refuses it after that. An advisory on any other lockfile is refused at once.
-This repository's own job and Deploy give no grace. Decision record
-[0010](docs/adr/0010-a-harness-advisory-warns-for-seven-days.md) has the reasons. Inside those
-7 days the repair is meant to arrive as a pull request: each Target turns on Dependabot security
-updates ([INSTALL.md](INSTALL.md), step 9), and its doctor warns while they are off. Decision
-record [0011](docs/adr/0011-a-target-turns-on-dependabot-security-updates.md) has that choice, and
-the end of the two-week wait on a tool's pin.
+Two outside tools watch the dependencies, and the Template holds no scanner code of its own. Google's
+osv-scanner action runs on each pull request, and fails it only for a vulnerability that the pull
+request adds. Dependabot reports an advisory on a package already on `main`, and opens the pull
+request that repairs it. An earlier gate refused a pull request for any advisory in any lockfile, so
+unrelated work stopped each time one was published. Each Target turns Dependabot on
+([INSTALL.md](INSTALL.md), step 9), and its doctor warns while security updates are off. Dependabot
+cannot move a package past a version its parent pins. The Template repairs such a package with an
+`overrides` entry in `package.json`. Decision record
+[0014](docs/adr/0014-stock-tools-watch-the-dependencies.md) has the reasons.
 
 ### A shared Tracker for all work
 
@@ -244,10 +241,7 @@ To have an agent walk you through it, including the GitHub repository and App, p
 [INSTALL.md](INSTALL.md).
 
 The Target must be an empty git repository with an empty `origin`. Deploy needs Node, git, a git
-identity, and the Template's pinned bd and osv-scanner. It installs no npm packages. Before it
-copies anything, Deploy runs the Template's dependency gate, and refuses a Template that gate
-refuses, because the Target's first pull request would fail the same gate. Repair the Template's
-lockfile then, or pass `--skip-deps-check` to Deploy it as it is. Add
+identity, and the Template's pinned bd. It installs no npm packages. Add
 `--integrations codex`, `--integrations copilot`, `--integrations opencode` or a list such as
 `--integrations claude,copilot`
 to select the integrations; Claude is the default. To bring a Target to a newer Template later,

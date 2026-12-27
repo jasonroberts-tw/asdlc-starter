@@ -1,0 +1,34 @@
+# Google's osv-scanner pull request scan, as Google publishes it.
+#
+# THE FAILURE IT EXISTS TO PREVENT. A pull request can add a package version with a published
+# advisory, and Dependabot would say so only after the merge, because it reads the default branch
+# alone. This scan compares the branch it merges into with the merge, and fails only for a
+# vulnerability the pull request adds. An earlier gate read the whole lockfile instead, so it
+# refused pull requests for advisories they had nothing to do with.
+#
+# An advisory on a package already on `main` is Dependabot's to report and repair, and this
+# repository has its alerts and security updates on. The Template gives each Target the same scan
+# (template/.github/workflows/dependency-scan.yml), so a new version of the action moves in both.
+#
+# The results stay in the job's log and annotations. `upload-sarif` is off because code scanning on
+# a private repository needs a paid licence. To accept an advisory a pull request must add, list it
+# with a reason in an `osv-scanner.toml` beside the lockfile, which the scanner reads itself.
+name: dependency-scan
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  # The check this reports is `dependencies / osv-scan`.
+  dependencies:
+    # The called workflow asks for these three, and GitHub refuses to start it with fewer.
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable-pr.yml@b063649de1d90608953d3544d68935524358a428 # v2.8.1
+    with:
+      upload-sarif: false

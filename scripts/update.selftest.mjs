@@ -5,8 +5,6 @@
  * this checkout's own `scripts/deploy.mjs` and `scripts/update.mjs` in it, and Deploys from it into
  * a scratch Target. It then commits changes to the scratch Template, and others to the Target, and
  * runs the update. So the Template's files are HEAD's, and the two scripts are the working tree's.
- * A stub stands in for the Template's dependency gate, through DEPLOY_DEPS_CHECK, so no case reads
- * the network.
  *
  * THE FAILURE IT EXISTS TO PREVENT. An update that passed here while it dropped a Target's own
  * change, took a file the Target had changed without merging, committed a file that holds conflict
@@ -33,10 +31,6 @@ Object.assign(env, {
   GIT_COMMITTER_NAME: 'Template Test', GIT_COMMITTER_EMAIL: 'template-test@example.invalid',
   GIT_CONFIG_GLOBAL: '/dev/null', NO_COLOR: '1',
 })
-const stubs = mkdtempSync(join(tmpdir(), 'update-test-stubs-'))
-process.on('exit', () => rmSync(stubs, { recursive: true, force: true }))
-writeFileSync(join(stubs, 'pass.mjs'), 'process.exit(0)\n')
-env.DEPLOY_DEPS_CHECK = join(stubs, 'pass.mjs')
 
 function run(command, args, cwd, extraEnv = {}) {
   return spawnSync(command, args, { cwd, env: { ...env, ...extraEnv }, encoding: 'utf8', timeout: 120000, maxBuffer: 8 * 1024 * 1024 })

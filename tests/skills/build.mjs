@@ -25,8 +25,7 @@
  *     its absolute path (measured on Claude Code 2.1.354; `README.md` has the probes).
  *   - `out/build.json`, the Template commit and a digest of each skill as built.
  *
- * Deploy runs with `--skip-deps-check`, because the Target is a fixture that no one pushes, and
- * with a git identity of its own, so no name from this machine reaches a run's transcript.
+ * Deploy runs with a git identity of its own, so no name from this machine reaches a run's transcript.
  *
  * Needs Node, git, and mise with the tools `template/mise.toml` pins installed (`mise install`
  * there). No network, no model and no `node_modules`.
@@ -140,7 +139,7 @@ export function build() {
   git('init', '--quiet', '--initial-branch=main', primary)
   git('-C', primary, 'remote', 'add', 'origin', origin)
   run(process.execPath, [join(ROOT, 'scripts/deploy.mjs'), '--values', join(ROOT, 'tests/template/fixtures/values.json'),
-    '--integrations', 'claude,codex', '--skip-deps-check', primary], { env })
+    '--integrations', 'claude,codex', primary], { env })
 
   for (const name of ['skills', 'agents']) rmSync(join(PLUGIN, name), { recursive: true, force: true })
   cpSync(join(primary, '.agents/skills'), join(PLUGIN, 'skills'), { recursive: true })

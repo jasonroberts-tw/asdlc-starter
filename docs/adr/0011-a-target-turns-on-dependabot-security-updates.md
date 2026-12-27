@@ -1,5 +1,7 @@
 # Each Target turns on Dependabot security updates, and a pin takes the newest release
 
+**Status:** `0014-stock-tools-watch-the-dependencies.md` removes the dependency gate that this record sets Dependabot beside. The rest of this record stands.
+
 Each Target project turns on GitHub's Dependabot alerts and security updates, beside the dependency gate that `0003-scan-secrets-and-dependencies.md` chose. `INSTALL.md` step 9 has the two commands. Deploy cannot run them, because the setting belongs to the repository and needs a login that administers it. On the host, the Target's doctor warns while the updates are off or paused.
 
 The gate and Dependabot do different jobs. The gate refuses a vulnerable version. Dependabot opens the pull request that removes it. `0010-a-harness-advisory-warns-for-seven-days.md` gives an advisory on the harness's own lockfile 7 days of warning before the gate refuses it. Without something that repairs the lockfile inside those days, the grace only delays the refusal.

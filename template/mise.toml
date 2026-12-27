@@ -34,9 +34,6 @@ gh = "2.102.0"
 # 2026-10-17; 2.0.0 was then in release candidates. Re-derive with
 # `gh release list -R betterleaks/betterleaks`.
 betterleaks = "1.9.0"
-# osv-scanner, which `deps:check` runs. Pinned on 2026-10-16, when a pin still waited two weeks
-# and 2.7.0 was four days old. Re-derive with `gh release list -R google/osv-scanner`.
-osv-scanner = "2.6.0"
 
 [settings]
 # A shim whose pinned tool is not installed fails and names `mise install`, rather than run what

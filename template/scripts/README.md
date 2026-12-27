@@ -11,7 +11,6 @@ on it: where a row here and a header disagree, the header wins and the row is co
 | `blind-agents.selftest.mjs` | Holds `blind-agents.mjs` over a stub docker and a stub claude, with the separation broken in each way the script looks for. |
 | `bootstrap.mjs` | Sets a machine up to work here, every step a program can run, in order, ending with the doctor (`mise run bootstrap`). It runs the product's own install, the task `product:install`, when the project defines one and its probe does not pass. |
 | `check-beads.mjs` | The tracker gate: an open issue filed `discovered-from` another with no asset label, an issue type the rubric does not name, and an identifier that does not resolve here. |
-| `check-deps.mjs` | The dependency gate: a package version with a known vulnerability on osv.dev in any tracked lockfile or manifest osv-scanner reads. |
 | `check-design-approval.mjs` | The design-approval gate: refuses a story's specification whose cited GitHub review is not a person's approval of that text on this branch's pull request, and code beside a specification that is not approved. `--record` writes the operator's review into the specification. |
 | `check-policy.mjs` | The policy gate: a record under `policy/` without its header, a constant without its `Means`, and a key two records define. |
 | `check-secrets.mjs` | The secrets gate: a secret Betterleaks finds in a commit, the unpushed ones at pre-push and every one reachable from HEAD in CI. |

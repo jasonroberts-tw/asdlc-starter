@@ -25,15 +25,15 @@
  * wrong, an update would silently drop a Target's change to a harness file, or commit a file that
  * still holds conflict markers.
  *
- *   node scripts/update.mjs [--values values.json] [--base <commit>] [--skip-deps-check] <target-dir>
+ *   node scripts/update.mjs [--values values.json] [--base <commit>] <target-dir>
  *
  * `--values` adds or replaces values: a newer Template may name a placeholder the record does not
  * hold. `--base` names the Template commit of a Target Deployed before the record existed, which
- * then needs `--values` with every value its Deploy was given. `--skip-deps-check` is Deploy's.
+ * then needs `--values` with every value its Deploy was given.
  * Exit 0 when the branch holds the commit, or nothing needed updating; 2 when conflicts are left
  * for a person; 1 when it refused or failed, with the reason.
  * Needs Node, git, a git identity, and a checkout of this repository that still holds the commit
- * the Target came from; the dependency check needs what Deploy's needs. No GitHub API.
+ * the Target came from. No GitHub API.
  * KIND: repeatable project update.
  * INVARIANTS: preflight before writing; a clean Target and a committed Template only; a new branch,
  * never the one checked out; no commit while a conflict stands; no push.
@@ -45,9 +45,9 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync,
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { APP_VALUES, RECORD, checkTemplateDependencies, command, deployRecord, fill, git, source, stageFiles, templateFiles, writeFiles } from './deploy.mjs'
+import { APP_VALUES, RECORD, command, deployRecord, fill, git, source, stageFiles, templateFiles, writeFiles } from './deploy.mjs'
 
-const usage = 'usage: update.mjs [--values file] [--base commit] [--skip-deps-check] <target-dir>'
+const usage = 'usage: update.mjs [--values file] [--base commit] <target-dir>'
 const PLACEHOLDER = /<REPLACE_ME:([A-Za-z][A-Za-z0-9]*)>/g
 const MANIFEST = '.harness/integrations.json'
 /** Leaves this process with status 2: the update is written, and a person has conflicts to settle. */
@@ -55,7 +55,6 @@ class Conflicts extends Error {}
 
 function argumentsOf(args) {
   let valuesFile, base, target
-  let skipDepsCheck = false
   for (let index = 0; index < args.length; index++) {
     const arg = args[index]
     if (arg === '--help' || arg === '-h') { console.log(usage); process.exit(0) }
@@ -69,13 +68,12 @@ function argumentsOf(args) {
         if (base) throw new Error('Repeated argument: ' + arg)
         base = value
       }
-    } else if (arg === '--skip-deps-check') skipDepsCheck = true
-    else if (arg.startsWith('-')) throw new Error('Unknown argument: ' + arg)
+    } else if (arg.startsWith('-')) throw new Error('Unknown argument: ' + arg)
     else if (target) throw new Error('Expected one Target directory')
     else target = resolve(arg)
   }
   if (!target) throw new Error(usage)
-  return { valuesFile, base, target, skipDepsCheck }
+  return { valuesFile, base, target }
 }
 
 /** The Target's Deploy record, or null when it has none. */
@@ -191,7 +189,7 @@ function trackerRemoteIn(target) {
 }
 
 async function update(argv) {
-  const { valuesFile, base: baseGiven, target, skipDepsCheck } = argumentsOf(argv)
+  const { valuesFile, base: baseGiven, target } = argumentsOf(argv)
   preflightTarget(target)
   const record = readRecord(target)
   if (record && baseGiven) throw new Error('Target has a Deploy record, which names its Template commit; --base is for a Target Deployed before the record existed')
@@ -231,7 +229,6 @@ async function update(argv) {
       // Not from --values, so the Target's own files gave it: the record, or `.beads/config.yaml`.
       : /^trackerRemote holds a credential/.test(error.message) && supplied.trackerRemote === undefined ? " The Target's history already holds it, so revoke it; then give the Tracker's remote without it with --values." : ''))
   }
-  if (!skipDepsCheck) checkTemplateDependencies()
   const steps = plan(target, baseFiles, filled.files)
 
   const branch = 'harness-update-' + head.slice(0, 7)

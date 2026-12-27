@@ -2,8 +2,7 @@
  * Exercises Deploy through its CLI in scratch repositories with real git and embedded bd.
  * A copier can appear successful while overwriting a target or publishing no Tracker for Bob.
  *   node --test scripts/deploy.selftest.mjs
- * Needs Node, git, pinned bd and the source checkout; no npm, GitHub, credential or network: every
- * case but one puts a stub in place of the Template's dependency gate, through DEPLOY_DEPS_CHECK.
+ * Needs Node, git, pinned bd and the source checkout; no npm, GitHub, credential or network.
  */
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -24,15 +23,6 @@ Object.assign(env, {
   GIT_COMMITTER_NAME: 'Template Test', GIT_COMMITTER_EMAIL: 'template-test@example.invalid',
   GIT_CONFIG_GLOBAL: '/dev/null', NO_COLOR: '1',
 })
-// A stub of the Template's dependency gate: it prints `line` to standard error and exits `status`.
-const stubs = mkdtempSync(join(tmpdir(), 'deploy-test-stubs-'))
-process.on('exit', () => rmSync(stubs, { recursive: true, force: true }))
-function stubCheck(name, status, line = '') {
-  const file = join(stubs, name + '.mjs')
-  writeFileSync(file, `console.error(${JSON.stringify(line)})\nprocess.exit(${status})\n`)
-  return file
-}
-env.DEPLOY_DEPS_CHECK = stubCheck('pass', 0)
 function run(command, args, cwd, extraEnv = {}) {
   return spawnSync(command, args, { cwd, env: { ...env, ...extraEnv }, encoding: 'utf8', timeout: 120000, maxBuffer: 8 * 1024 * 1024 })
 }
@@ -177,49 +167,6 @@ for (const [name, change, reason, extra] of [
     assert.ok(!existsSync(join(f.target, 'package.json')))
   })
 }
-
-test('Deploy refuses a Template its dependency gate refuses, before copying, and names the flag that skips the check', (t) => {
-  const f = fixture(t)
-  const refused = { DEPLOY_DEPS_CHECK: stubCheck('refuse', 1, 'deps: refused, 1 problem(s).\n  - package-lock.json: npm stub@1.0.0: GHSA-stub') }
-  const before = readdirSync(f.target)
-  const result = deploy(f, [], source, refused)
-  assert.notEqual(result.status, 0)
-  assert.match(result.stderr, /dependency check did not pass/)
-  assert.match(result.stderr, /npm stub@1\.0\.0: GHSA-stub/)
-  assert.match(result.stderr, /--skip-deps-check/)
-  assert.deepEqual(readdirSync(f.target), before)
-  assert.equal(git(f.origin, 'for-each-ref', '--format=%(refname)'), '')
-  // Control: the same refusing gate, skipped, so the refusal above was the gate's and nothing else's.
-  const skipped = deploy(f, ['--skip-deps-check'], source, refused)
-  assert.equal(skipped.status, 0, skipped.stdout + skipped.stderr)
-  assert.equal(git(f.target, 'rev-parse', 'main'), git(f.origin, 'rev-parse', 'main'))
-})
-
-test('Deploy runs the dependency gate with no grace, so a lockfile the gate only warns of is refused', (t) => {
-  const f = fixture(t)
-  const seen = join(stubs, 'no-grace-args.json')
-  const check = join(stubs, 'records-args.mjs')
-  writeFileSync(check, `import { writeFileSync } from 'node:fs'\nwriteFileSync(${JSON.stringify(seen)}, JSON.stringify(process.argv.slice(2)))\n`)
-  const result = deploy(f, [], source, { DEPLOY_DEPS_CHECK: check })
-  assert.equal(result.status, 0, result.stdout + result.stderr)
-  assert.deepEqual(JSON.parse(readFileSync(seen, 'utf8')), ['--no-grace'])
-})
-
-test('Deploy runs the Template\'s own dependency gate when nothing names another', (t) => {
-  const f = fixture(t)
-  // A PATH that holds git and nothing else, so the real gate starts and finds no osv-scanner.
-  const bin = join(f.directory, 'bin')
-  mkdirSync(bin)
-  const where = run(process.platform === 'win32' ? 'where' : 'which', ['git'], f.directory)
-  assert.equal(where.status, 0, where.stderr)
-  symlinkSync(where.stdout.trim().split(/\r?\n/)[0], join(bin, process.platform === 'win32' ? 'git.exe' : 'git'))
-  const before = readdirSync(f.target)
-  const result = deploy(f, [], source, { DEPLOY_DEPS_CHECK: '', PATH: bin })
-  assert.notEqual(result.status, 0)
-  assert.match(result.stderr, /osv-scanner could not start/)
-  assert.match(result.stderr, /--skip-deps-check/)
-  assert.deepEqual(readdirSync(f.target), before)
-})
 
 for (const [url, repository] of [
   ['git@github.com:example-owner/example-template.git', 'https://github.com/example-owner/example-template'],
