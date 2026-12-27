@@ -190,7 +190,7 @@ function suite() {
     // From the primary checkout, which is on neither story's branch.
     const first = await s.ok(['wait', STORY, other.id], {}, s.primary)
     assert.match(first.stdout, /demo-1\.1: implementer: working\ndemo-1\.1: test-writer: working\ndemo-1\.2: implementer: finished.*\ndemo-1\.2: test-writer: finished/)
-    assert.deepEqual(first.stdout.match(/^reports: .*$/gm).map((line) => line.split('/').at(-1)), [other.id])
+    assert.deepEqual(first.stdout.match(/^.*reports: .*$/gm).map((line) => line.replace(/reports: .*\//, '')), [`${other.id}: ${other.id}`])
     assert.equal((await s.run(['wait', STORY, '--seconds', '0'], {}, s.primary)).status, 3)
     writeFileSync(join(s.stub, 'go'), '')
     await s.ok(['wait', STORY], {}, s.primary)
@@ -201,7 +201,9 @@ function suite() {
     await s.ok(['send', STORY, 'implementer', s.message('Go on.')])
     await s.ok(['wait', third.id])
     await s.run(['wait', STORY])
-    assert.equal((await s.run(['wait', third.id, STORY])).status, 1)
+    const both = await s.run(['wait', third.id, STORY])
+    assert.equal(both.status, 1)
+    assert.match(both.stdout, /^demo-1\.1: implementer: left no report of this run$/m)
     await s.refused(['wait', STORY, other.id], /demo-1\.2 has no blind agents here/)
   })
 

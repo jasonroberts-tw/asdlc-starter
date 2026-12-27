@@ -58,7 +58,7 @@ One bracket, so no second session picks up an issue between two of your claims.
 Take a story to § 5 now, before you design any other, when its feature's spec on `origin/main` or its
 own specification at its branch's head says `Design approved`. Its approval is recorded, and GitHub
 shows the review as dismissed once anything was pushed after it, so never ask for it again. One whose
-lane had finished goes to § 6.
+lane had finished, or whose pull request is out of draft, goes to § 6.
 
 Design the others yourself, one after another, because two agents would settle one question in two ways.
 For each, leave the worktree you are in without removing it, enter or make the story's own as the `work`
@@ -91,8 +91,11 @@ skill's `blind-story.md`, because a lane could not put its two agents' questions
 1. In each such story's worktree in turn, follow § 1 of that file as far as `start`, with the story's anchors in
    the brief. Wait for none until each is started.
 2. Where `start` says that `blindMaxStories` is reached, the story waits for a place: mark it so in
-   `.scratch/sweep.md`. Start it when § 6 frees one.
-3. Launch the lanes of the other stories, as below.
+   `.scratch/sweep.md`. Start it when § 6 frees one. Where no story of this sweep can free one, because other
+   sessions hold them or each needs the operator, tell the operator what `start` listed. In an autonomous
+   session, note it on each issue that waits, and stop once the rest are done.
+3. Launch the lanes of the other stories, as below. A story that `blind-story.md` § 1 lets go on without the
+   containers is one of these.
 4. Run one `wait` with the id of every story whose agents work, from any worktree. It returns once both agents
    of one have ended. Take that story to § 6, and come back here with the rest.
 
@@ -127,8 +130,8 @@ you have sent one of its agents on, or it waits for the operator, take up anothe
 together, and name the story of each.
 
 A blind story keeps its place until its containers go. While another waits for one, `remove` a story as soon as its
-pull request is out of draft with its checks passed, and start the one that waits. Where every place is held by
-a story that needs the operator, say so in your question.
+pull request is out of draft with its checks passed, as `blind-story.md` § 5 does after a merge, and start the one
+that waits.
 
 Launch its `spec-reviewer` from inside that worktree, and stay there until the
 review reports. Only then enter another story's worktree. A reviewer works where you launch it, so one
@@ -139,7 +142,8 @@ design on its own pull request. When `open-pr` waits for a review or a merge, le
 watcher running and take up the next lane that has reported.
 
 After one merges, run `git fetch origin`, and for each other open one `git merge-tree --write-tree
---name-only origin/main origin/<its branch>`. Rebase and push only one that conflicts, or that holds a
+--name-only origin/main origin/<its branch>`. Leave out a blind story whose joined tests have not all passed: the push
+would show each agent the other's work, and `blind-story.md` § 4 rebases it later. Rebase and push only one that conflicts, or that holds a
 generated file the merge changed, which you regenerate. For one worked blind, `blind-story.md` § 4 says how. The push dismisses an approval already given, so
 run `--record` first where that is a design's, and tell the operator which one needs another review.
 Close each story as the `work` skill § 8 says. Then go to § 9.

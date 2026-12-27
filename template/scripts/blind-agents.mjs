@@ -76,7 +76,7 @@
  *       waits for both, 540 seconds unless told, prints how each run ended, and copies its report to
  *       `.scratch/blind/<story id>/` in the primary checkout. Exits 3 while one still works: run it again.
  *       Given several stories, as in a sweep, it ends once both agents of any one have. It runs in any
- *       checkout of the project, as `watch`, `changed` and `remove` do
+ *       checkout of the project, as `watch` and `remove` do
  *   node scripts/blind-agents.mjs watch <story id>
  *       prints each agent's tool calls so far
  *   node scripts/blind-agents.mjs changed <story id>
@@ -633,16 +633,17 @@ async function wait(places, { seconds = 540 }) {
     const seen = stories.map(({ at, state }) => ({ at, state, now: AGENTS.map((agent) => standing(at, state, agent)) }))
     const ended = seen.filter(({ now }) => !now.some(({ is }) => is === 'working'))
     if (ended.length || Date.now() >= until) {
-      for (const { at, now } of seen) AGENTS.forEach((agent, i) => console.log(`${seen.length > 1 ? `${at.story}: ` : ''}${told(agent, now[i])}`))
+      const say = (at, line) => console.log(seen.length > 1 ? `${at.story}: ${line}` : line)
+      for (const { at, now } of seen) AGENTS.forEach((agent, i) => say(at, told(agent, now[i])))
       if (!ended.length) {
         console.log('Run this again.')
         return STILL_WORKING
       }
       return Math.max(...ended.map(({ at, state, now }) => {
-        AGENTS.forEach((agent, i) => { if (now[i].is === 'ended' && !keepReport(at, agent)) console.log(`${agent}: left no report of this run`) })
-        console.log(`reports: ${at.directory}`)
+        AGENTS.forEach((agent, i) => { if (now[i].is === 'ended' && !keepReport(at, agent)) say(at, `${agent}: left no report of this run`) })
+        say(at, `reports: ${at.directory}`)
         const short = unfinished(at, state)
-        if (short) console.log(short)
+        if (short) say(at, short)
         return !short && now.every((one) => one.is === 'ended' && !one.failed) ? 0 : 1
       }))
     }
