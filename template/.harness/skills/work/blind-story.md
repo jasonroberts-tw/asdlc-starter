@@ -26,9 +26,10 @@ checked itself. Three cases do go on without them, as the `work` skill § 4 hand
 container, which has no Docker, a specification that says its tests need the host's own system, and an
 operator who says to.
 
-When it says that `blindMaxStories` is reached, `remove` a story whose pull request only waits for its merge,
-from that story's own project. A later `start` goes on from its record. Where there is none, tell the operator
-which stories hold the places, and wait.
+When it says that `blindMaxStories` is reached, `remove` a story whose pull request waits only for the operator's
+review or its merge, from that story's own project. A later `start` goes on from its record, but runs both agents
+again, in new conversations. Where there is none, tell the operator which stories hold the places, and wait. In
+a sweep, the `fan-out-work` skill § 5 and § 6 say when to start, wait and remove.
 
 ## 2. Read both reports, then collect
 
@@ -109,6 +110,6 @@ files it came in first, with `amend`. `send` refuses the round after `rootCauseM
   changes what the story does changes the specification first, as § 2 says. Then § 3 and § 4 again, and push.
   Where the containers were removed, `start` brings them back, with the specification as it now stands.
 - **§ 8, the close.** After the merge, `node scripts/blind-agents.mjs remove <story id>`, run in the primary
-  checkout, deletes the containers. They stay until then, because a review can still send either agent back.
+  checkout, deletes the containers. They stay until then, unless another story needs their place, because a review can still send either agent back.
   What it says an agent still holds is by then a leftover, which `--discard` drops. When it says there are no
   blind agents, an earlier `remove` was the last.

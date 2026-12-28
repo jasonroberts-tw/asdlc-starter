@@ -72,9 +72,11 @@
  *   node scripts/blind-agents.mjs start <story id> --brief <file>
  *       makes both containers, proves they are separate, and gives both agents the same brief. A
  *       story started again needs no brief
- *   node scripts/blind-agents.mjs wait <story id> [--seconds <n>]
+ *   node scripts/blind-agents.mjs wait <story id>... [--seconds <n>]
  *       waits for both, 540 seconds unless told, prints how each run ended, and copies its report to
- *       `.scratch/blind/<story id>/` in the primary checkout. Exits 3 while one still works: run it again
+ *       `.scratch/blind/<story id>/` in the primary checkout. Exits 3 while one still works: run it again.
+ *       Given several stories, as in a sweep, it ends once both agents of any one have. It runs in any
+ *       checkout of the project, as `watch` and `remove` do
  *   node scripts/blind-agents.mjs watch <story id>
  *       prints each agent's tool calls so far
  *   node scripts/blind-agents.mjs changed <story id>
@@ -622,26 +624,28 @@ function told(agent, now) {
 /** What to say where an `amend` was cut short, or null: the runs that ended by then were on what the agents held before it. */
 const unfinished = (at, state) => (state.giving || state.untold ? `an \`amend\` did not finish, so the ${(state.giving ? AGENTS : state.untold.agents).join(' and the ')} did the last work without what it changes. Run \`amend ${at.story}\` again, and \`wait\`, before you go by their work.` : null)
 
-async function wait(at, { seconds = 540 }) {
+/** Waits for both agents of a story or, given several, for both of any one: a sweep takes up each story as it is ready. */
+async function wait(places, { seconds = 540 }) {
   requireDocker()
-  const state = readState(at)
+  const stories = places.map((at) => ({ at, state: readState(at) }))
   const until = Date.now() + seconds * 1000
   for (let pause = 250; ; pause = Math.min(5000, pause * 2)) {
-    const now = AGENTS.map((agent) => standing(at, state, agent))
-    const working = now.some(({ is }) => is === 'working')
-    if (!working || Date.now() >= until) {
-      AGENTS.forEach((agent, i) => console.log(told(agent, now[i])))
-      if (!working) {
-        AGENTS.forEach((agent, i) => { if (now[i].is === 'ended' && !keepReport(at, agent)) console.log(`${agent}: left no report of this run`) })
-        console.log(`reports: ${at.directory}`)
-        if (unfinished(at, state)) {
-          console.log(unfinished(at, state))
-          return 1
-        }
+    const seen = stories.map(({ at, state }) => ({ at, state, now: AGENTS.map((agent) => standing(at, state, agent)) }))
+    const ended = seen.filter(({ now }) => !now.some(({ is }) => is === 'working'))
+    if (ended.length || Date.now() >= until) {
+      const say = (at, line) => console.log(seen.length > 1 ? `${at.story}: ${line}` : line)
+      for (const { at, now } of seen) AGENTS.forEach((agent, i) => say(at, told(agent, now[i])))
+      if (!ended.length) {
+        console.log('Run this again.')
+        return STILL_WORKING
       }
-      if (!working) return now.every((one) => one.is === 'ended' && !one.failed) ? 0 : 1
-      console.log('Run this again.')
-      return STILL_WORKING
+      return Math.max(...ended.map(({ at, state, now }) => {
+        AGENTS.forEach((agent, i) => { if (now[i].is === 'ended' && !keepReport(at, agent)) say(at, `${agent}: left no report of this run`) })
+        say(at, `reports: ${at.directory}`)
+        const short = unfinished(at, state)
+        if (short) say(at, short)
+        return !short && now.every((one) => one.is === 'ended' && !one.failed) ? 0 : 1
+      }))
     }
     await new Promise((done) => setTimeout(done, Math.min(pause, Math.max(0, until - Date.now()))))
   }
@@ -1050,7 +1054,7 @@ async function main(argv) {
   if (flags.seconds !== undefined && !(Number(flags.seconds) >= 0)) throw new Refusal('--seconds takes a number', 2)
   if (flags.seconds !== undefined) flags.seconds = Number(flags.seconds)
   const [command, story, ...more] = rest
-  const commands = { start: onStory(start), wait, watch, changed, collect: onStory(collect), remove: onStory(remove), send: onStory((at, options) => send(at, more[0], more[1], options)), amend: onStory((at, options) => amend(at, more, options)) }
+  const commands = { start: onStory(start), wait: (at, options) => wait([at, ...more.map(setUp)], options), watch, changed, collect: onStory(collect), remove: onStory(remove), send: onStory((at, options) => send(at, more[0], more[1], options)), amend: onStory((at, options) => amend(at, more, options)) }
   if (!Object.hasOwn(commands, command ?? '')) throw new Refusal(`usage: node scripts/blind-agents.mjs <${Object.keys(commands).join('|')}> <story id>`, 2)
   return (await commands[command](setUp(story), flags)) ?? 0
 }

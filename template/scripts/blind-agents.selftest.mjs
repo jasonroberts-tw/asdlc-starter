@@ -143,8 +143,8 @@ function suite() {
     const base = { ...SCRATCH_GIT_ENV, STUB_DIR: stub, STUB_BIN: bin, BLIND_AGENTS_DOCKER: join(bin, 'docker'), ANTHROPIC_API_KEY: 'sk-ant-secret', TMPDIR: stub }
     for (const key of ['BLIND_AGENT_CREDENTIAL_COMMAND', 'CLAUDE_CODE_OAUTH_TOKEN', 'BLIND_AGENTS_IMAGE', 'ANTHROPIC_MODEL', 'REPO_WORKSPACE']) delete base[key]
     // Not spawnSync, which would hold up every other case that runs beside this one.
-    const run = (args, env = {}) => new Promise((done) => {
-      const child = spawn(process.execPath, [join(story, 'scripts/blind-agents.mjs'), ...args], { cwd: story, env: { ...base, ...env }, stdio: ['ignore', 'pipe', 'pipe'] })
+    const run = (args, env = {}, cwd = story) => new Promise((done) => {
+      const child = spawn(process.execPath, [join(story, 'scripts/blind-agents.mjs'), ...args], { cwd, env: { ...base, ...env }, stdio: ['ignore', 'pipe', 'pipe'] })
       const said = { stdout: '', stderr: '' }
       for (const name of ['stdout', 'stderr']) child[name].setEncoding('utf8').on('data', (text) => (said[name] += text))
       child.on('close', (status) => done({ ...said, status, all: said.stdout + said.stderr }))
@@ -153,8 +153,8 @@ function suite() {
     const containers = () => (existsSync(join(stub, 'containers')) ? readdirSync(join(stub, 'containers')) : [])
     const does = (agent, n, text) => writeFileSync(join(stub, 'do', `${agent}-${n}.sh`), text)
     const message = (text) => { writeFileSync(join(dir, 'message.md'), text); return join(dir, 'message.md') }
-    const ok = async (args, env) => { const r = await run(args, env); assert.equal(r.status, 0, r.all); return r }
-    const refused = async (args, reason, status = 1, env = {}) => { const r = await run(args, env); assert.equal(r.status, status, r.all); assert.match(r.stderr, reason); return r }
+    const ok = async (args, env, cwd) => { const r = await run(args, env, cwd); assert.equal(r.status, 0, r.all); return r }
+    const refused = async (args, reason, status = 1, env = {}, cwd) => { const r = await run(args, env, cwd); assert.equal(r.status, status, r.all); assert.match(r.stderr, reason); return r }
     const state = () => JSON.parse(readFileSync(join(primary, `.scratch/blind/${STORY}/state.json`), 'utf8'))
     const record = () => JSON.parse(readFileSync(join(primary, `.scratch/blind/${STORY}/record.json`), 'utf8'))
     return { dir, record, primary, story, stub, run, ok, refused, container, containers, does, message, state, brief: join(dir, 'brief.md'), log: () => readFileSync(join(stub, 'docker.log'), 'utf8') }
@@ -169,6 +169,43 @@ function suite() {
     await s.ok(['wait', STORY])
     return s
   }
+
+  test('of two stories, `wait` returns as soon as one has ended, names each line\'s story, and a third waits for a place', async () => {
+    const s = scratch()
+    const [other, third] = ['demo-1.2', 'demo-1.3'].map((id) => {
+      const dir = join(s.dir, id)
+      git(s.primary, 'worktree', 'add', '-q', '-b', `agent/${id}-more`, dir)
+      mkdirSync(join(dir, 'docs/specs'), { recursive: true })
+      writeFileSync(join(dir, `docs/specs/${id}.md`), '# More\n\n**Status:** Design approved 2026-12-24\n**Feature:** demo-1\n')
+      git(dir, 'add', '-A')
+      git(dir, 'commit', '-qm', 'Contract')
+      return { id, dir }
+    })
+    // The stub numbers an agent's runs in each container, so the one script holds up only the story whose repo holds the file.
+    const held = `if [ -f "$HOME/repo/docs/specs/${STORY}.md" ]; then until [ -f "$STUB_DIR/go" ]; do sleep 0.1; done; fi; mkdir -p "$HOME/repo/.scratch"; echo done > "$HOME/repo/.scratch/$agent-report.md"\n`
+    for (const agent of ['implementer', 'test-writer']) s.does(agent, 1, held)
+    await s.ok(['start', STORY, '--brief', s.brief])
+    await s.ok(['start', other.id, '--brief', s.brief], {}, other.dir)
+    await s.refused(['start', third.id, '--brief', s.brief], /2 stories have blind agents on this machine/, 3, {}, third.dir)
+    // From the primary checkout, which is on neither story's branch.
+    const first = await s.ok(['wait', STORY, other.id], {}, s.primary)
+    assert.match(first.stdout, /demo-1\.1: implementer: working\ndemo-1\.1: test-writer: working\ndemo-1\.2: implementer: finished.*\ndemo-1\.2: test-writer: finished/)
+    assert.deepEqual(first.stdout.match(/^.*reports: .*$/gm).map((line) => line.replace(/reports: .*\//, '')), [`${other.id}: ${other.id}`])
+    assert.equal((await s.run(['wait', STORY, '--seconds', '0'], {}, s.primary)).status, 3)
+    writeFileSync(join(s.stub, 'go'), '')
+    await s.ok(['wait', STORY], {}, s.primary)
+    await s.ok(['remove', other.id], {}, s.primary)
+    await s.ok(['start', third.id, '--brief', s.brief], {}, third.dir)
+    // One that failed is not hidden by one that did not.
+    s.does('implementer', 2, 'code=1\n')
+    await s.ok(['send', STORY, 'implementer', s.message('Go on.')])
+    await s.ok(['wait', third.id])
+    await s.run(['wait', STORY])
+    const both = await s.run(['wait', third.id, STORY])
+    assert.equal(both.status, 1)
+    assert.match(both.stdout, /^demo-1\.1: implementer: left no report of this run$/m)
+    await s.refused(['wait', STORY, other.id], /demo-1\.2 has no blind agents here/)
+  })
 
   test('control: both agents start from the contract, and their commits, authors and reports reach the story\'s branch', async () => {
     const s = await started()

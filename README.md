@@ -55,8 +55,8 @@ repository share their commits, so `blind-agents.mjs` runs each agent in a conta
 proves that neither can read the other's before it starts them. When the joined tests fail, the session
 decides whether the code or the test broke the specification. It tells that agent the criterion and the results, and
 never shows it the other's work. After a set number of rounds, or where the text can be read both ways, the
-operator decides. One agent still writes both in a sweep of `fan-out-work`, and inside the dev container,
-which has no Docker. The pull request says so.
+operator decides. A sweep of several stories works them this way too, as many at once as `blindMaxStories` allows. One
+agent still writes both inside the dev container, which has no Docker. The pull request says so.
 
 ### Review in a fresh context
 

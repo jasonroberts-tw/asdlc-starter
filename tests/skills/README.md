@@ -244,6 +244,9 @@ with Claude Code 2.1.356. All passed, for 7.20 USD at list price, one case run t
 `specify-stops-at-gate-2` 1.00 and 0.33. `work-specifies-an-unapproved-story` passed with its corrected grader,
 1.00 and 0.80. No run has scored the two corrected `refine` graders yet.
 
+The five `fan-out-work` cases ran once each on 2026-12-27, when a sweep came to work its stories blind. All passed,
+for 1.10 USD at list price. The behaviour case scored 1.00 with the skill and 0.75 without. None reaches a story.
+
 Earlier attempts that day gave no full score, because of how the run was signed in:
 
 - **With an API key** whose account held only a Claude plan's API credits, the agents ran and the judge's call

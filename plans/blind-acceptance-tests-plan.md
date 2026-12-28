@@ -2,7 +2,7 @@
 
 **Written:** 2026-12-24
 
-**Status:** Approved by the operator on 2026-12-24, with a container for each agent. Pull requests 1 and 2 depart from the plan below in the ways § What pull request 1 changed and § What pull request 2 changed say.
+**Status:** Approved by the operator on 2026-12-24, with a container for each agent. Pull requests 1, 2 and 3 depart from the plan below in the ways § What pull request 1 changed, § What pull request 2 changed and § What pull request 3 changed say.
 
 **This is step 3 of the order in `docs/adr/0013-a-design-is-approved-per-story.md`.** One agent writes a story's acceptance tests from its approved specification while another builds the story, and neither can read the other's work. Where this plan and that record disagree, the record wins.
 
@@ -195,6 +195,14 @@ The root `README.md` changes too, and so do the `work` and `specify` cases of th
 - **A changed specification is pushed before every test passes,** because its new review needs it on GitHub. While an agent still has a question, the branch holds neither's work. After the joined run it holds both, and in a public repository the push shows them. Both have written theirs blind by then.
 - **A story in a sweep keeps today's way until pull request 3.** `fan-out-work` tells its lane so.
 
+### What pull request 3 changed
+
+- **The dispatcher works each blind story itself.** A lane agent for each story was the other way. It could not ask the operator what the two agents ask. It loses because one session reads the reports, tests and code of every story of the sweep.
+- **`wait` takes several stories,** and returns once both agents of any one have ended. Waiting for one story after another would leave a finished one lying for up to `blindAgentMaxMinutes`.
+- **A story gives up its containers once its pull request is open with its checks passed,** where another story waits for a place. A sweep holds up to `fanOutMaxLanes` stories, 4, and `blindMaxStories` allows 2. A change the operator then asks for starts both agents again, in new conversations, which costs two runs.
+- **A lane still takes a story that is not worked blind,** such as one of a feature approved whole.
+- **After a merge, the sweep leaves out a blind story whose joined tests have not all passed.** The step rebased and pushed every open story that conflicts. A fresh review showed that this would push both agents' work while they still worked.
+
 ## What can still leak
 
 1. **The session's own words.** It has read the test when it explains a failure. The first run comes before any message, so that result is always blind.
@@ -263,4 +271,10 @@ The trials cost money, so each needs the operator's yes and a cap. The two earli
   - In all four, the traces show the mutation runs behind the score the `implementer` reported.
   - Two sessions named a commit to the `implementer` by an id its clone does not have. The step now says to name none.
 - **E6.** The 15 evaluation cases of `work`, `specify` and `fan-out-work`, the three skills this pull request changes, ran once each on 2026-12-26. All passed. `tests/skills/README.md` has the scores.
-- **Not verified.** Whether a real session keeps to `blindMaxRounds`. How many sandboxes a machine can hold at once. What the second agent costs on a story of ordinary size. What a mutation run costs in time. Whether the last spans arrive when a run is stopped. Whether a subscription's token works in the container.
+- **E7.** The trial of pull request 3 on 2026-12-28, on `claude-sonnet-5-6`, with the stand-ins of E5. One session swept two stories whose designs were approved, with `blindMaxStories` set to 1. It cost 1.88 USD:
+  - Both stories were merged and closed. The tests of each passed at the first joined run, 19 and 23.
+  - The second story waited. The session removed the first one's containers once its pull request was out of draft with its checks passed, and then started the second.
+  - The first story's merge conflicted with the second in three lists of files. The session rebased the second after its joined tests had passed, kept both sides' rows, and ran the gates and the review after that.
+  - The review of the second story found a unit test that went beyond the criteria. The `implementer` changed it, told in words, with `--review`.
+  - Two stories at once ran only on real containers with stand-in agents. `wait` returned for the story that ended first while the other worked.
+- **Not verified.** Whether a real session works two blind stories at the same time. Whether a real session keeps to `blindMaxRounds`. How many sandboxes a machine can hold at once. What the second agent costs on a story of ordinary size. What a mutation run costs in time. Whether the last spans arrive when a run is stopped. Whether a subscription's token works in the container.
