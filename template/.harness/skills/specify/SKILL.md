@@ -91,7 +91,7 @@ can be checked mechanically.
 ## 7. One specification
 
 It is `<specDirectory>/<story id>.md`, and the hook finds it by that name. It opens with
-`**Status:** Draft` and `**Feature:** <feature id>`, each on a line of its own. Then come
+`**Status:** Draft`, `**Feature:** <feature id>` and the `**Risk:**` line of step 8, each on a line of its own. Then come
 `## Decisions` (links to the records), `## Runtime`, `## Modules`, `## Contracts`,
 `## Fitness functions` and `## Test plan`. A section that an earlier decision record settles cites it
 and says no more. MUST NOT create a separate design document beside it. Link it with
@@ -104,6 +104,13 @@ one story's merge rewrites what the other builds on. `protectedTestsFile` is no 
 story adds its line at its own place in it.
 
 ## 8. Gate 2: design approval
+
+Suggest the story's risk tier with `node scripts/check-risk-tier.mjs --suggest <kind> <path>...`: the kind is
+`blind-story` where every criterion has an automated test and `blind-story.md` of the `work` skill applies, else
+`story`, and the paths are the modules'. It prints topics that no path shows: read the design for each, and
+add `--topic` for one it touches. Write `**Risk:** <tier>. <reason>.`, naming each rule that hit. The
+approving review confirms the line, so put it first among the choices. Where the operator overrides it, write
+their tier and reason with `Accepts:` and each rule they overrode, in backticks, before they approve.
 
 Where the story's draft pull request is already open, go straight to the `--record` command below, before
 any review, rebase or push: a push can dismiss an approval the operator has given.

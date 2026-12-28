@@ -122,6 +122,16 @@ pre-push:
         - 'tools/lib/git-env.ts'
         - 'tasks.toml'
       run: mise run protected-tests:selftest
+    - name: risk-tier-selftest
+      glob:
+        - 'scripts/check-risk-tier.mjs'
+        - 'scripts/hooks/_shared.mjs'
+        - 'policy/delivery.json'
+        - 'tools/lib/bd-launcher.ts'
+        - 'tools/lib/policy.ts'
+        - 'tools/lib/git-env.ts'
+        - 'tasks.toml'
+      run: mise run risk-tier:selftest
     - name: trace-selftest
       glob:
         - 'scripts/check-trace.mjs'

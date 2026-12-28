@@ -49,6 +49,10 @@ waits in the queue, because a sweep that takes on what it finds has no end. When
 blocks a locked one, the locked issue stops and is reported as blocked. After a restart or a
 compaction, read the file again, not the queue.
 
+For issues other than stories, get each one's risk tier as the `work` skill § 1 says, and put them to the
+operator in one table with the lanes: the issue, the suggested tier and each rule that hit. Write the
+answers on the issues once they are claimed.
+
 ## 3. Pre-claim every issue in one tracker bracket
 
 One bracket, so no second session picks up an issue between two of your claims.

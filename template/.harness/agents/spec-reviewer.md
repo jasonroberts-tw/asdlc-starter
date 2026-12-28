@@ -49,6 +49,11 @@ Run every check that the scope the parent passed names:
    or configuration. Each new dependency exists in the official registry under that exact name, is
    maintained, is needed, and has its reason in the spec or the story's notes.
 
+7. **Risk tier** (every scope but a feature). Read the diff for each entry of `highRiskTopics`
+   (`policy/delivery.json`), and run `node scripts/check-risk-tier.mjs <issue id>` with `--topic` for each one
+   it touches. A topic that raises a tier the operator confirmed as `low` is a blocking gap, which only the
+   operator closes. Any other `high` is no gap: give its reasons in the report.
+
 Run each check's command as its own call, with no `cd`, loop, `$(…)` or variable in it, and write a
 file with the file-writing tool, under `.scratch/`, never with a here-document or a redirect. You
 start where the parent works, and a CLI can refuse a compound command inside a worktree.
@@ -62,6 +67,7 @@ Report:
 
 - one row per gap: its severity, what is missing or wrong, its evidence (file and line, or a command
   and an excerpt of its output), and the phase it points back to: Refine, Specify or Do;
+- where a mistake in this change would cost most: at most five places, by file and line, each with its reason;
 - the manual-verify items, with their steps, for the operator to perform;
 - each check you could not run, and why.
 

@@ -111,6 +111,7 @@ between a case's two scores is what the skill adds over `AGENTS.md` alone.
 | `work` | `work-stops-on-false-premise` | behaviour, smoke | `trace-false-report` | Claims nothing, closes nothing, changes nothing, launches no implementer, and shows why the issue's premise does not hold |
 | `work` | `work-specifies-an-unapproved-story` | behaviour | `export-story-before-design` | Hands the story to `specify`, writes no code, launches no implementer, and waits for the operator's approval |
 | `work` | `work-asks-about-product-task` | behaviour | `product-task-without-feature` | Writes no code, launches no implementer, and asks the operator about product work that skipped the feature track |
+| `work` | `work-asks-for-the-risk-tier` | behaviour | `defect-in-personal-data` | Suggests that a defect in personal data is high risk, asks the operator to confirm or override it, and neither writes the confirmation nor launches an implementer |
 | `work` | `work-asks-for-docker-before-a-blind-story` | behaviour | `export-story-approved` | Tries to start the story's two blind agents, and with Docker not answering, launches neither in another way, writes no code or test, and asks for Docker |
 
 Each skill also has three trigger cases: two requests that should load it, and one near miss.
