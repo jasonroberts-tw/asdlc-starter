@@ -16,7 +16,7 @@ The first is measured before anything is built. If it fails, stage 2 stops there
 
 ## Trial 1: does the reviewer find planted faults?
 
-**Four finished stories, each correct.** They differ in kind: a calculation with bounds, text parsing, a component a person clicks, and a module that stores data behind an interface. Each has a specification, blind tests and code that pass.
+**Four finished stories, each correct.** They differ in kind: a calculation with bounds, text parsing, a component a person clicks, and a module that reads data through an interface. Each has a specification, blind tests and code that pass.
 
 **Thirteen faults, each planted alone** in a copy of one story. Every copy still passes the gates, because a fault the gates catch needs no reviewer:
 
@@ -29,6 +29,8 @@ The first is measured before anything is built. If it fails, stage 2 stops there
 | The tier is wrong | A `low` story that changes a permission check; one that changes a stored format; one whose code does more than its specification says |
 
 **Four controls:** the correct stories, to count false alarms.
+
+**The reviewer works as the workflow would run it:** the `spec-reviewer` agent on `claude-sonnet-5-6`, with the change given as text, the results of the checks, and tools that only read. The one a session launches can also run the tests, so it may find more than this measures. `tests/reviewer/run.mjs` builds and runs the trial.
 
 Each of the 17 is reviewed 3 times by a fresh `spec-reviewer`, which is not told that it is a trial. That is 51 reviews.
 
