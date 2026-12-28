@@ -2,7 +2,7 @@
 
 **Written:** 2026-12-28
 
-**Status:** Approved by the operator on 2026-12-28, with the answers below.
+**Status:** Approved by the operator on 2026-12-28, with the answers below. Stage 1 merged the same day. `plans/ai-review-plan.md` plans stage 2.
 
 **This is step 4 of the order in `docs/adr/0013-a-design-is-approved-per-story.md`,** and the last. Each change gets a risk tier. A person reads a high-risk change, and AI may review a low-risk one. Where this plan and that record disagree, the record wins.
 
@@ -83,7 +83,7 @@ The reading list serves a high-risk change too. It names the few places where a 
 
 The approval has to come from something the implementing session does not control. A session that launches the reviewer also reports what it said, and could report it wrongly.
 
-1. **A second GitHub App approves.** Its key is a secret of the repository's Actions, where no session can read it.
+1. **A second GitHub App approves.** Its key is a secret of an Actions environment that only `main` may use. A secret of the repository would not do, because a session could push a branch whose workflow reads it.
 2. **A workflow runs it, in the version on `main`.** A branch then cannot change the rule that judges it. GitHub's `pull_request_target` event does this. The workflow must never run the branch's own code, because it holds the key.
 3. **It computes the tier with the script,** and for `low` it runs a fresh AI review in CI.
 4. **With no blocking gap, the App approves at the head commit.** A later push dismisses that, as it dismisses a person's.
