@@ -4,35 +4,34 @@ name: ai-review
 # operator turns it on). `.github/ai-review.md` says how to set it up, and scripts/ai-review.mjs which change
 # qualifies.
 #
-# Both events run this file as `main` has it, and every step runs `main`'s scripts, so a branch cannot change
-# what judges it. Nothing here may check out or run the branch's code: these jobs reach secrets.
+# `workflow_run` runs this file as `main` has it, and every step runs `main`'s scripts, so a branch cannot
+# change what judges it. Nothing here may check out or run the branch's code: these jobs reach secrets.
+# Verify also runs when a draft is made ready, which is when a story asks for its review.
 on:
   workflow_run:
     workflows: ['verify']
     types: [completed]
-  # A draft that passed verify gets no new run of it when it leaves draft.
-  pull_request_target:
-    types: [ready_for_review]
 
 concurrency:
-  group: ai-review-${{ github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number || github.run_id }}
+  group: ai-review-${{ github.event.workflow_run.pull_requests[0].number || github.run_id }}
   cancel-in-progress: true
 
 permissions: {}
 
 env:
-  PULL: ${{ github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number }}
-  HEAD: ${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha }}
+  PULL: ${{ github.event.workflow_run.pull_requests[0].number }}
+  HEAD: ${{ github.event.workflow_run.head_sha }}
 
 jobs:
   decide:
     if: >-
-      github.event_name == 'pull_request_target' ||
-      (github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.pull_requests[0])
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.pull_requests[0].number
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: &reads
-      checks: read
+      actions: read
       contents: read
       pull-requests: read
     outputs:

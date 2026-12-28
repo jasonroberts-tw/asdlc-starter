@@ -6,7 +6,7 @@ Only the operator does these steps. An agent must not, because they decide what 
 
 **What you need first:**
 
-- `reviewMode` is `approval`, and `main`'s ruleset requires one approval, dismisses it on a push and requires the `gates` check.
+- `reviewMode` is `approval`, and `main`'s ruleset requires one approval, dismisses it on a push and requires the `gates` check. Without the dismissal, code pushed after the AI's approval merges unread.
 - The product's own test suite is a step of `.github/workflows/verify.yml`. Without it, `gates` says nothing about the product, and nothing else runs its tests before the merge.
 - The repository is public, or its plan has environment secrets. GitHub Free has none for a private repository.
 
@@ -35,6 +35,6 @@ Set one of the two credentials, not both. Then delete the key's file from your m
 
 Set `aiReview` to `on` in `policy/delivery.json`, in a pull request that you review. Then run `node scripts/doctor.mjs`, which asks GitHub whether the two environments are as this says.
 
-To turn it off, set it back to `off`. For one pull request, add the label `risk:high`.
+To turn it off, set it back to `off`. For one pull request, add the label `risk:high` before the review: an approval already given stays until you dismiss it. AI reviews each commit once, so a pull request it did not approve waits for you, or for a new push.
 
 **An organization on a Claude Team or Enterprise plan** can use Claude Approvals in place of this, with a policy file that says the same. Leave `aiReview` off then.

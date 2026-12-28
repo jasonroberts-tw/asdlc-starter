@@ -34,7 +34,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writ
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { lastResult, readVerdict, reviewerArgs } from '../../template/scripts/ai-review.mjs'
+import { checksText, lastResult, readVerdict, reviewerArgs } from '../../template/scripts/ai-review.mjs'
 import { FAULTS } from './faults.mjs'
 import { PRODUCT, STORIES } from './stories.mjs'
 
@@ -113,7 +113,7 @@ function buildTarget() {
   if (!existsSync(join(modules, '@stryker-mutator/core'))) throw new Error('no packages in template/node_modules. Run `npm ci` in template/')
   rmSync(WORK, { recursive: true, force: true })
   mkdirSync(WORK, { recursive: true })
-  writeFileSync(env.GIT_CONFIG_GLOBAL, '[user]\n\tname = Trial\n\temail = trial@example.invalid\n[init]\n\tdefaultBranch = main\n')
+  writeFileSync(env.GIT_CONFIG_GLOBAL, '[user]\n\tname = Trial\n\temail = trial@example.invalid\n[init]\n\tdefaultBranch = main\n[gc]\n\tauto = 0\n[maintenance]\n\tauto = false\n')
   run('git', ['init', '--quiet', '--bare', join(WORK, 'origin.git')])
   run('git', ['init', '--quiet', TARGET])
   const git = (...args) => run('git', args, { cwd: TARGET })
@@ -248,20 +248,12 @@ function reviewable(copy) {
   const files = {
     '.review/change.patch': git('diff', 'origin/main...HEAD'),
     '.review/commits.patch': git('log', '-p', '--reverse', '--format=commit %h%n%n    %s%n', 'origin/main..HEAD'),
-    '.review/checks.md': `What the workflow knows of this head commit, from GitHub:
-
-- The story is \`${idOf(copy.story)}\`. Its specification is in the patch, and the operator's review approved that text.
-- Verify's \`gates\` job passed. It runs \`mise run secrets:check\`, \`mise run protected-tests:check\`,
-  \`mise run citations:check\` and \`mise run design-approval:check\`.
-- \`node scripts/check-risk-tier.mjs\`'s rules on paths and size: none hit, over ${git('diff', '--name-only', 'origin/main...HEAD').trim().split('\n').length} files.
-- Not known here: the mutation score, whether the product's own suite is among the gates, the tracker, and which
-  agent made which commit.
-`,
+    '.review/checks.md': checksText({ story: idOf(copy.story), files: git('diff', '--name-only', 'origin/main...HEAD').trim().split('\n').length }),
   }
   git('checkout', '--quiet', '--detach', 'origin/main')
   git('branch', '-D', '--quiet', `agent/${idOf(copy.story)}-${copy.story}`)
   // A checkout in a workflow has no history to search, and this one's would hold the branch.
-  rmSync(join(root, '.git'), { recursive: true, force: true })
+  rmSync(join(root, '.git'), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
   write(root, files)
   return root
 }
