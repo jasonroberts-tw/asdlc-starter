@@ -95,7 +95,9 @@ Given on 2026-12-28:
 1. **Only stories may merge without a person at first.** The operator's review on GitHub confirms a story's tier, and a workflow can check that. For a defect, a small change or a document the confirmation is a note in the Tracker, which a session writes and GitHub cannot check. The cost is that the operator still approves every small fix.
 2. **The bar for trial 1 stands.** One miss in 39 by chance fails a reviewer that may be good enough, and the prompt is then changed and the trial run again.
 
-Still open: which credential pays for the review in CI. It waits until trial 1 passes. An API key costs money for each review. A token from a personal Claude plan costs nothing extra, but a team cannot share one person's plan.
+3. **AI may approve a change of up to 100 lines at first.** The trial's changes had 42 to 97, and nothing measured a larger one. A trial with larger and harder changes comes before the limit rises. Until then the operator still approves many low-risk stories.
+
+**Each Target chooses the credential** that pays for the review in CI. An API key costs money for each review. A token from a personal Claude plan costs nothing extra, and stops working for the team when its owner leaves.
 
 ## Pull requests
 
