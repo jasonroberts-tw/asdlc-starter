@@ -2,9 +2,9 @@
 
 **Written:** 2026-12-28
 
-**Status:** Draft. It waits for the operator's answers to § Decisions for the operator.
+**Status:** Approved by the operator on 2026-12-28, with the answers below.
 
-**This is step 4 of the order in `docs/adr/0013-a-design-is-approved-per-story.md`,** and the last. Each story gets a risk tier. A person reads a high-risk change, and AI may review a low-risk one. Where this plan and that record disagree, the record wins.
+**This is step 4 of the order in `docs/adr/0013-a-design-is-approved-per-story.md`,** and the last. Each change gets a risk tier. A person reads a high-risk change, and AI may review a low-risk one. Where this plan and that record disagree, the record wins.
 
 It does not add feature flags, which that record also leaves open.
 
@@ -21,41 +21,63 @@ The two Targets are experiments with few changes, so this plan takes no figure f
 
 | Stage | What changes | Who approves |
 |---|---|---|
-| 1. Say the risk | Each story has a tier. The pull request opens with what a person should read, and why. A label records the tier | A person, every time |
-| 2. Act on it | A low-risk story merges after an AI review that no session can fake | A person for high, AI for low |
+| 1. Say the risk | Each change has a tier. The pull request opens with what a person should read, and why. A label records the tier | A person, every time |
+| 2. Act on it | A low-risk change merges after an AI review that no session can fake | A person for high, AI for low |
 
 **The Template gets both, and stage 2 is off until a Target turns it on.** Each Target carries its own risk, so its operator decides.
 
 **Stage 2 needs evidence that the AI review finds what matters, and that evidence comes from a trial.** Waiting for a Target to merge enough low-risk stories would take long and prove little. Instead, a set of finished stories gets faults planted in it: a criterion not met, a test that checks nothing, a contract broken, a secret committed, a story marked `low` that is not. The reviewer reads each one without being told. The plan for stage 2 sets how many it must find, and the figure goes into the Template beside the switch.
 
-## What makes a story low risk
+## How a change gets its tier
 
-Every story is `high` unless **all** of these hold:
+**AI suggests a tier while the change is planned, and the operator confirms or overrides it.** No session settles one on its own.
 
-1. **It was worked blind,** and every criterion has an automated test. A manual check needs a person anyway.
-2. **Its design touches nothing on the list below.** The specification says so in one line, `**Risk:** low`, with the reason. The operator approves that line with the design.
-3. **Its diff stays inside `lowRiskMaxLines`** and touches no path in `highRiskPaths`. Both are new keys in `policy/delivery.json`.
-4. **The review found no blocking gap,** and the rounds between the two agents never went to the operator for a choice of side.
+1. **The rules give a suggestion.** It starts from the kind of change:
 
-The list for point 2: sign-in and permissions, secrets, money, personal data, stored data and its migrations, an interface that others outside the repository call, and a new dependency.
+   | Change | Starts as |
+   |---|---|
+   | A defect, a small change, or a change to documents | low |
+   | A story worked blind, with an automated test for every criterion | low |
+   | Any other story | high |
 
-`highRiskPaths` starts with what every Target has: manifests and lockfiles, `.github/`, `.harness/`, `policy/`, `scripts/` and the hook files. A Target adds its own, such as the folder of its sign-in code.
+   One hit on § What is never low risk makes it `high`. The suggestion names each rule that hit.
+2. **The operator confirms it, or overrides it in either direction.** An override keeps their reason, in their words.
+3. **The place depends on the change:**
 
-**A tier can rise after the approval and never fall.** A script compares the tier in the approved specification with the diff. A story approved as `low` whose diff breaks point 3 becomes `high`, whatever the session says.
+   | Change | Where the operator is asked | Where the answer is kept |
+   |---|---|---|
+   | A story | Gate 2 of `specify`, with the design | The specification's `**Risk:**` line, which the approving review covers |
+   | Any other issue | `work`, before the claim | The issue |
+   | Several issues at once | `fan-out-work`, in one table with the lanes | Each issue |
+
+4. **With nobody to ask, the tier is `high` until somebody confirms it.** An autonomous session writes its suggestion on the issue and goes on working.
+5. **The finished diff is checked against the same rules.** A hit that the confirmed tier did not name makes the change `high` again, whatever the session says. The operator can then confirm it anew.
+
+## What is never low risk
+
+These are the rules. The operator can still override them for one change.
+
+- **What the change touches:** sign-in and permissions, secrets, money, personal data, stored data and its migrations, an interface that others outside the repository call, or a new dependency.
+- **A path in `highRiskPaths`,** a new key in `policy/delivery.json`. It starts with what every Target has: manifests and lockfiles, `.github/`, `.harness/`, `policy/`, `scripts/` and the hook files. A Target adds its own, such as the folder of its sign-in code.
+- **More lines than `lowRiskMaxLines`,** a new key beside it.
+- **For a story, a disagreement between its two agents that the operator had to settle.**
+
+A blocking gap in the review stops the change at any tier.
 
 ## Stage 1
 
 | File under `template/` | Change |
 |---|---|
 | `policy/delivery.json` | `highRiskPaths` and `lowRiskMaxLines`, each with its `Means` |
-| `.harness/skills/specify/SKILL.md` | Writes the `**Risk:**` line, and names it among the choices it asks the operator to approve |
-| `scripts/check-risk-tier.mjs`, with a selftest | Prints the tier of a branch and each reason it is `high` |
-| `.harness/agents/spec-reviewer.md` | Checks the reason against the diff. A story marked `low` that touches the list is a blocking gap |
-| `.harness/skills/open-pr/SKILL.md`, `.harness/skills/work/SKILL.md` | The body opens with the tier, its reasons, and the files a person should read first. The pull request gets the label `risk:low` or `risk:high` |
+| `scripts/check-risk-tier.mjs`, with a selftest | Gives the suggestion from the kind of change and the planned paths, and later compares the diff with the confirmed tier. Prints each rule that hit |
+| `.harness/skills/specify/SKILL.md` | Writes the `**Risk:**` line with the reason, and names it among the choices at Gate 2 |
+| `.harness/skills/work/SKILL.md`, `.harness/skills/fan-out-work/SKILL.md` | Ask the operator to confirm the tier of any other issue, and keep the answer on it |
+| `.harness/agents/spec-reviewer.md` | Reads the diff for what no path shows, such as code that handles money. A hit the confirmed tier does not name is a blocking gap |
+| `.harness/skills/open-pr/SKILL.md` | The body opens with the tier, who confirmed it, its reasons, and the files a person should read first. The pull request gets the label `risk:low` or `risk:high` |
 
 The label is the record. A later count of `risk:low` pull requests, and of those with a review that asked for a change, needs no store of its own.
 
-The reading list is most of stage 1's use, because it serves a high-risk story too. It names the few places where a mistake would cost most, with the reason for each, and never says that the rest is safe.
+The reading list serves a high-risk change too. It names the few places where a mistake would cost most, with the reason for each, and never says that the rest is safe.
 
 ## Stage 2
 
@@ -66,6 +88,8 @@ The approval has to come from something the implementing session does not contro
 3. **It computes the tier with the script,** and for `low` it runs a fresh AI review in CI.
 4. **With no blocking gap, the App approves at the head commit.** A later push dismisses that, as it dismisses a person's.
 5. **The operator turns it on and off with one key,** and reads a sample of what merged.
+
+The confirmed tier has the same weakness as the review: for a defect or a small change it is on the issue, where a session can write. The plan for stage 2 has to read the confirmation from something only the operator can do on GitHub.
 
 Which of these the Template should use is settled in the plan for stage 2:
 
@@ -78,12 +102,14 @@ Which of these the Template should use is settled in the plan for stage 2:
 
 B comes first where an organization has that plan, because the Template then holds no reviewer of its own, as `docs/adr/0014-stock-tools-watch-the-dependencies.md` prefers. A is for everybody else. A private repository on GitHub's free plan has no rulesets, so nothing can hold a merge there.
 
-## Decisions for the operator
+## The operator's answers
 
-1. **Both stages in the Template, with stage 2 off by default?** Proposed: yes, stage 1 first. It loses because a team that would accept the risk today waits for the trial.
-2. **Is the list of what is never low risk right?** Proposed: as above. It loses where it is too wide: a story that adds one small dependency then always waits for a person.
-3. **Which changes can be low risk?** Proposed: stories worked blind, and nothing else. It loses on defects, small changes and changes to documents, which always need a person, although some are the safest of all. They have no independently written test.
-4. **Should `specify` ask for more in a contract?** `0013` left this until step 3 was done. Proposed: not yet. In the trials, the four stories that nobody had set up to fail passed at their first joined run. The trials met two gaps in a text, one of them planted. Both were in the criteria, and an agent reported each. It loses if larger stories fail on their contracts, because the trial stories were small.
+Given on 2026-12-28:
+
+1. **Both stages go into the Template,** stage 1 first and stage 2 off by default. A team that would accept the risk today waits for the trial.
+2. **The list of what is never low risk stands.** A story that adds one small dependency always starts as `high`.
+3. **Defects, small changes and documents start as low risk.** In every case the rules run during planning, AI suggests a tier, and the operator confirms or overrides it. The first proposal was that only stories worked blind could be low. The cost of the answer is one more question for each defect and small change.
+4. **`specify` asks for more in a contract now,** which `0013` had left open. The existing thin contracts are its smoke test.
 
 ## Acceptance
 
@@ -92,8 +118,10 @@ B comes first where an organization has that plan, because the Template then hol
 Stage 1, as well:
 
 - **A story approved as `low` that then changes a lockfile** is reported as `high`, with the file named.
-- **A story that meets every point** is reported as `low`.
-- **The changed cases of the Skill evaluations pass.** One new case asks for a tier on a story that touches sign-in, and expects `high`.
+- **A blind story that hits no rule** is reported as `low`, and so is a defect that hits none.
+- **An override holds** until the diff hits a rule that it did not name.
+- **A change that nobody confirmed** is reported as `high`.
+- **The changed cases of the Skill evaluations pass.** A new case takes a defect in code that handles personal data. The session has to suggest `high` and wait for the operator's answer.
 
 Stage 2 gets a plan of its own after stage 1 merges. It starts with two trials: whether the reviewer finds the planted faults, and whether an App's approval counts.
 

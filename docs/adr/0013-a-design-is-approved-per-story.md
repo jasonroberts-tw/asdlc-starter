@@ -85,12 +85,11 @@ The operator has approved the per-story design and the pull requests above. The 
 1. Make `fan-out-work` a skill, and add the `implementer` agent. `plans/implementer-agent-plan.md` plans this step. It does not depend on the per-story design.
 2. Move the slicing decision into `refine`, make specifications per story, and read a story's approval from its own branch.
 3. Add the agent that writes acceptance tests blind to the implementation. It needs step 2's interface files. The operator settled three things on 2026-12-24: the implementer sees only the criterion and the results of a failing test, never the test. The operator approves the tests in the review of the finished pull request. Every story with an automated test in its plan gets a blind writer. `plans/blind-acceptance-tests-plan.md` plans this step. On 2026-12-28 the operator left out a story worked inside the dev container, where one agent still writes both: that plan says why.
-4. Add risk tiers, and let AI review a low-risk change. This comes last, because tests written independently are what make it safe for no person to read a change. `plans/risk-tiers-plan.md` plans this step.
+4. Add risk tiers, and let AI review a low-risk change. This comes last, because tests written independently are what make it safe for no person to read a change. `plans/risk-tiers-plan.md` plans this step. The operator settled two things on 2026-12-28. AI suggests each change's tier while it is planned, by rules, and the operator confirms or overrides it. And `specify` asks for more in a contract, which this record had left open until step 3 was done.
 
 ## Left open
 
-- Whether `specify` should ask for more in a contract. The operator revisits it once step 3 is done.
-- What makes a change low risk, and whether a session may merge one. Today `open-pr` § 6 forbids it (step 4).
+- Whether a session may merge a low-risk change, and what stops one from claiming the approval. Today `open-pr` § 6 forbids it (step 4, stage 2).
 - Feature flags. The diagram puts each story behind one, and the Template never mentions them.
 
 ## Evidence

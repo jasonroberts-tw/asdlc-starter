@@ -22,8 +22,8 @@
       "means": "The most words `.harness/agents/skill-assessor.md` may hold: the read-only agent the `add-skill` skill hands an outside skill to, loaded into each admission. Set to its count on 2026-10-12, when it was written; a raise edits this value and says why here."
     },
     ".harness/agents/test-writer.md": {
-      "words": 913,
-      "means": "The most words `.harness/agents/test-writer.md` may hold: the agent `scripts/blind-agents.mjs` launches to write a story's planned tests, loaded into each such run. Set to its count on 2026-12-26, when it was written; a raise edits this value and says why here."
+      "words": 940,
+      "means": "The most words `.harness/agents/test-writer.md` may hold: the agent `scripts/blind-agents.mjs` launches to write a story's planned tests, loaded into each such run. Set to its count on 2026-12-26, when it was written; a raise edits this value and says why here. Raised by 27, to 940, on 2026-12-28, when a contract came to give examples and to say what it does not promise: a test of the examples alone passes code fitted to them."
     },
     ".harness/skills/add-skill/SKILL.md": {
       "words": 709,

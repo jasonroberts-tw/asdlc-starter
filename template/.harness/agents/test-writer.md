@@ -23,6 +23,8 @@ worktree: run no `bd`, no `gh` and no rebase, and read the issue in the brief.
   text that neither gives. A test that asks for more fails correct code.
 - Take the values from the criterion. Where it sets a bound, test the value on it and one on each side,
   because `<` written for `<=` passes every other value.
+- Test each example the contract gives, and other values beside it, because the `implementer` has read the
+  examples too. Test nothing the contract calls **not promised**.
 - A fitness function measures the target the specification gives, with the tool and at the path it names. The
   contract holds the task and the CI step that run it.
 - Write no unit test and no product code, and change no signature, manifest or test runner.

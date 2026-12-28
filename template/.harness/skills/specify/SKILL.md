@@ -58,10 +58,9 @@ or consumed, or a UI that criteria depend on. Define the data models and schemas
 signature in the project's own language, exactly as its file will hold it, because step 9 commits it
 as that file and the tests are written against it before the code behind it.
 
-Say too how a test takes hold of each entry point: how it starts it, how it replaces each dependency
-the plan stubs, and how it finds the result, such as the role and name of a button or the shape of an
-error. The `test-writer` agent never sees the code, so it has to guess whatever is missing here, and a wrong
-guess reads as a defect in the code.
+Read `contracts.md` beside this file first, and state for each entry point every part it lists. The
+`test-writer` agent never sees the code, so it has to guess whatever is missing here, and a wrong guess reads
+as a defect in the code.
 
 ## 5. Fitness functions
 
@@ -111,7 +110,8 @@ any review, rebase or push: a push can dismiss an approval the operator has give
 
 Before the gate, since a review after it can undo the approval, hand the `adversarial-verifier`
 agent the specification and its new decision records, and act on its report as the `work` skill § 6
-says. Raise at the gate a refuted claim that turns on the operator's choice.
+says. Ask it too for each input on which the criteria and the contracts give two results, or none: settle
+each as `contracts.md` says. Raise at the gate a refuted claim that turns on the operator's choice.
 
 Commit the specification and its records, and open a **draft** pull request with the `open-pr` skill,
 naming that review. Its body lists the choices the operator is asked to approve, and says that no
