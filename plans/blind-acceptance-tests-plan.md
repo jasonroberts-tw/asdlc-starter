@@ -271,4 +271,10 @@ The trials cost money, so each needs the operator's yes and a cap. The two earli
   - In all four, the traces show the mutation runs behind the score the `implementer` reported.
   - Two sessions named a commit to the `implementer` by an id its clone does not have. The step now says to name none.
 - **E6.** The 15 evaluation cases of `work`, `specify` and `fan-out-work`, the three skills this pull request changes, ran once each on 2026-12-26. All passed. `tests/skills/README.md` has the scores.
-- **Not verified.** Whether a real session works a sweep of blind stories: the trial of pull request 3 has not run. Whether a real session keeps to `blindMaxRounds`. How many sandboxes a machine can hold at once. What the second agent costs on a story of ordinary size. What a mutation run costs in time. Whether the last spans arrive when a run is stopped. Whether a subscription's token works in the container.
+- **E7.** The trial of pull request 3 on 2026-12-28, on `claude-sonnet-5-6`, with the stand-ins of E5. One session swept two stories whose designs were approved, with `blindMaxStories` set to 1. It cost 1.88 USD:
+  - Both stories were merged and closed. The tests of each passed at the first joined run, 19 and 23.
+  - The second story waited. The session removed the first one's containers once its pull request was out of draft with its checks passed, and then started the second.
+  - The first story's merge conflicted with the second in three lists of files. The session rebased the second after its joined tests had passed, kept both sides' rows, and ran the gates and the review after that.
+  - The review of the second story found a unit test that went beyond the criteria. The `implementer` changed it, told in words, with `--review`.
+  - Two stories at once ran only on real containers with stand-in agents. `wait` returned for the story that ended first while the other worked.
+- **Not verified.** Whether a real session works two blind stories at the same time. Whether a real session keeps to `blindMaxRounds`. How many sandboxes a machine can hold at once. What the second agent costs on a story of ordinary size. What a mutation run costs in time. Whether the last spans arrive when a run is stopped. Whether a subscription's token works in the container.
