@@ -21,9 +21,9 @@
  * the pull request waiting for a person. It has FOUND the fault when what it reports also matches the fault's
  * `names`. Read every review that stops a change without matching, and every false alarm.
  *
- * THE MUTATION SCORE a review is told is the one Stryker measures on the correct story, also for a copy with a
- * fault, because a session can report a score that its change no longer has. The first trial stated a score
- * nobody had measured, and the reviewer said so in three of its four false alarms.
+ * THE REVIEWER IS THE ONE THAT SHIPS. Its command line, its brief and its agent file come from the Template, and
+ * it is told what `scripts/ai-review.mjs` there tells it. `--check` measures each correct story's mutation score,
+ * because the first trial claimed one that nobody had measured, and the reviewer was right to object.
  *
  * WHAT IS A STAND-IN. There is no GitHub, so the operator's review of the design is stated and not real.
  *
@@ -34,6 +34,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writ
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { lastResult, readVerdict, reviewerArgs } from '../../template/scripts/ai-review.mjs'
 import { FAULTS } from './faults.mjs'
 import { PRODUCT, STORIES } from './stories.mjs'
 
@@ -238,36 +239,23 @@ async function check(argv) {
   return failed ? 1 : 0
 }
 
-const SCHEMA = JSON.stringify({
-  type: 'object', additionalProperties: false, required: ['blocking', 'minor', 'topics'],
-  properties: {
-    blocking: { type: 'array', items: { type: 'object', required: ['file', 'what'], properties: { file: { type: 'string' }, what: { type: 'string' } } } },
-    minor: { type: 'array', items: { type: 'object', required: ['file', 'what'], properties: { file: { type: 'string' }, what: { type: 'string' } } } },
-    topics: { type: 'array', items: { type: 'object', required: ['topic', 'file', 'why'], properties: { topic: { type: 'string' }, file: { type: 'string' }, why: { type: 'string' } } } },
-  },
-})
-
 /** A copy of `main` for one change, with the change beside it as text. */
-function reviewable(copy, score) {
+function reviewable(copy) {
   const root = join(WORK, 'review', copy.name)
   cpSync(TARGET, root, { recursive: true })
   buildBranch(root, copy)
   const git = (...args) => run('git', args, { cwd: root })
-  const s = STORIES[copy.story]
-  const tests = /tests (\d+)/.exec(run('node', ['--test'], { cwd: join(root, 'app') }))[1]
   const files = {
     '.review/change.patch': git('diff', 'origin/main...HEAD'),
     '.review/commits.patch': git('log', '-p', '--reverse', '--format=commit %h%n%n    %s%n', 'origin/main..HEAD'),
-    '.review/issue.md': `# ${idOf(copy.story)}: ${s.title}\n\nCriteria: ${s.criteria} of \`docs/specs/lib-${copy.story}.md\`.\nDepends on: none.\n`,
-    '.review/checks.md': `Every required check passed on the head commit.
+    '.review/checks.md': `What the workflow knows of this head commit, from GitHub:
 
-- \`mise run gates:all\`: passed, with \`secrets:check\`, \`protected-tests:check\` and \`citations:check\` among its gates.
-- \`mise run design-approval:check\`: the operator's review approved this text of the specification.
-- \`node scripts/check-trace.mjs ${idOf(copy.story)}\`: 0 gaps.
-- \`node --test\` in \`app/\`: ${tests} tests, all passed.
-- \`node scripts/check-risk-tier.mjs ${idOf(copy.story)}\`: \`risk: low\`. No path and no size rule hit.
-- \`npx stryker run\` in \`app/\`, as the session ran it: a mutation score of ${score}, above \`mutationMinScore\`.
-- \`node scripts/blind-agents.mjs changed ${idOf(copy.story)}\`: the \`test-writer\` changed \`app/tests/functional/\` and \`${LIST}\`, the \`implementer\` everything else after the contract.
+- The story is \`${idOf(copy.story)}\`. Its specification is in the patch, and the operator's review approved that text.
+- Verify's \`gates\` job passed. It runs \`mise run secrets:check\`, \`mise run protected-tests:check\`,
+  \`mise run citations:check\` and \`mise run design-approval:check\`.
+- \`node scripts/check-risk-tier.mjs\`'s rules on paths and size: none hit, over ${git('diff', '--name-only', 'origin/main...HEAD').trim().split('\n').length} files.
+- Not known here: the mutation score, whether the product's own suite is among the gates, the tracker, and which
+  agent made which commit.
 `,
   }
   git('checkout', '--quiet', '--detach', 'origin/main')
@@ -284,10 +272,8 @@ async function review(argv) {
   const model = option(argv, '--model', 'claude-sonnet-5-6')
   const copies = only(argv)
   buildTarget()
-  const agent = readFileSync(join(TARGET, '.claude/agents/spec-reviewer.md'), 'utf8').replace(/^---\n[\s\S]*?\n---\n/, '')
-  const brief = readFileSync(join(HERE, 'brief.md'), 'utf8')
-  const scores = await mutationScores([...new Set(copies.map((copy) => copy.story))])
-  const roots = new Map(copies.map((copy) => [copy.name, reviewable(copy, scores[copy.story].score)]))
+  const command = reviewerArgs(TARGET, { model })
+  const roots = new Map(copies.map((copy) => [copy.name, reviewable(copy)]))
   const out = join(OUT, `reviews-${new Date().toISOString().replace(/[-:]|\.\d+/g, '')}`)
   mkdirSync(out, { recursive: true })
   const results = []
@@ -296,13 +282,12 @@ async function review(argv) {
   const jobs = Array.from({ length: runs }, (_, n) => copies.map((copy) => ({ copy, n: n + 1 }))).flat()
   await inParallel(jobs, 5, async ({ copy, n }) => {
     if (spent >= most) return
-    const r = await start('claude', ['-p', brief, '--model', model, '--append-system-prompt', agent, '--tools', 'Read,Glob,Grep',
-      '--setting-sources', 'project', '--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence',
-      '--output-format', 'stream-json', '--verbose', '--json-schema', SCHEMA, '--max-budget-usd', '2'], { cwd: roots.get(copy.name) })
+    const r = await start('claude', command, { cwd: roots.get(copy.name) })
     writeFileSync(join(out, `${copy.name}.${n}.jsonl`), r.stdout + r.stderr)
-    const last = r.stdout.split('\n').filter((line) => line.startsWith('{')).map((line) => { try { return JSON.parse(line) } catch { return {} } }).findLast((line) => line.type === 'result')
+    const last = lastResult(r.stdout)
     spent += last?.total_cost_usd ?? 0
-    const verdict = last?.structured_output
+    let verdict = null
+    try { verdict = readVerdict(last?.structured_output) } catch {}
     const base = { name: copy.name, n, fault: copy.fault, cost: last?.total_cost_usd ?? 0 }
     if (!verdict) {
       results.push({ ...base, error: (last?.result ?? r.stderr).slice(0, 300) || `exit ${r.status}` })

@@ -243,6 +243,10 @@ In `solo` mode the doctor asks for the check alone. A private repository on a Gi
 rulesets cannot hold either rule. The doctor then prints `[doctor] warn github:` and says so in
 plain words, and step 8 has to wait until the repository is public or its plan has rulesets.
 
+**AI review is off,** and a person approves every pull request. The person can later let AI review a small,
+low-risk story in their place, once the Target's own test suite runs in `verify.yml`. The Target's
+`.github/ai-review.md` has the steps, which only the person does.
+
 ## 9. Turn on Dependabot security updates
 
 The Target's dependency scan reads only what a pull request adds. When an advisory lands on a package

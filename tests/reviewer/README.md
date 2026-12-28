@@ -9,13 +9,12 @@ This measures whether the Template's `spec-reviewer` agent stops a change that h
 
 `--review` starts paid model runs, on the sign-in of `claude auth login`. Its 51 reviews cost about 5 USD.
 
-Run both again after a change to `template/.harness/agents/spec-reviewer.md`, to `brief.md`, or to the model that reviews.
+Run both again after a change to `template/.harness/agents/spec-reviewer.md`, to `template/.harness/ai-review-brief.md`, to what `template/scripts/ai-review.mjs` tells the reviewer, or to the model.
 
 | File | Holds |
 |---|---|
 | `stories.mjs` | The product, and four correct stories on it |
 | `faults.mjs` | Thirteen faults, each planted alone in a copy of one story |
-| `brief.md` | What the reviewer is told, beside its own agent file |
 | `run.mjs` | The runner. Its header says what counts as found and what is a stand-in |
 
 Read each review that stopped a correct story before you call it a false alarm. In the first run, three of four were right about the story.

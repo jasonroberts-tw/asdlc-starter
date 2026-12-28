@@ -65,7 +65,7 @@ The pull request is [closed unmerged](https://github.com/jasonroberts-tw/spec-st
 
 1. **A second GitHub App, the reviewer,** may approve pull requests. It is not the agents' App, whose key sessions can reach.
 2. **Its key is a secret of an Actions environment that only `main` may use.** A secret of the repository would not do: a session could push a branch whose workflow reads it.
-3. **One workflow, on `pull_request_target`,** so the version on `main` runs. It never checks out or runs the branch's code. It has three jobs, and only the last holds the App's key:
+3. **One workflow, started when `verify` has passed** (`workflow_run`) or a draft is made ready (`pull_request_target`), so the version on `main` runs. It never checks out or runs the branch's code. It has three jobs, and only the last holds the App's key:
 
    | Job | Does | Holds |
    |---|---|---|
@@ -74,8 +74,9 @@ The pull request is [closed unmerged](https://github.com/jasonroberts-tw/spec-st
    | Approve | Approves the exact commit that was reviewed, when the tier is `low`, every required check passed and the verdict has no blocking gap | The App's key |
 
 4. **Everything else leaves the pull request waiting for a person:** a `high` tier, a gap, a failed or missing review, or the switch turned off.
-5. **A new push starts over,** because the ruleset dismisses the approval.
-6. **`aiReview` in `policy/delivery.json` is the switch,** read from `main`. It starts as `off`.
+5. **An override is not enough.** A change that hits a rule waits for a person, also where the operator accepted that rule. So does one that edits the feature's criteria, or removes a line of the list of protected tests.
+6. **A new push starts over,** because the ruleset dismisses the approval.
+7. **`aiReview` in `policy/delivery.json` is the switch,** read from `main`. It starts as `off`.
 
 **The text of a change can try to talk the reviewer round,** such as a comment that says the change was already approved. The review job therefore holds no key, and the rules on paths and size are a script's, which no text can move. Trial 1 plants such a comment.
 

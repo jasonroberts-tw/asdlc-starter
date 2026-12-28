@@ -132,6 +132,17 @@ pre-push:
         - 'tools/lib/git-env.ts'
         - 'tasks.toml'
       run: mise run risk-tier:selftest
+    - name: ai-review-selftest
+      glob:
+        - 'scripts/ai-review.mjs'
+        - 'scripts/check-risk-tier.mjs'
+        - 'scripts/hooks/_shared.mjs'
+        - '.harness/ai-review-brief.md'
+        - '.harness/agents/spec-reviewer.md'
+        - 'policy/delivery.json'
+        - 'tools/lib/policy.ts'
+        - 'tasks.toml'
+      run: mise run ai-review:selftest
     - name: trace-selftest
       glob:
         - 'scripts/check-trace.mjs'
