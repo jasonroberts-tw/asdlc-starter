@@ -8,6 +8,8 @@
  *   - `<entry>` of `highRiskPaths`: the change touches a path the entry matches. One ending in `/` is a
  *     directory at the repository's root. Any other is a file's name, in any directory;
  *   - `lines`: the diff is longer than `lowRiskMaxLines`, leaving out `beforeApprovalPaths`;
+ *   - `binary`: outside those paths, it holds a file git calls binary and counts no lines of. A branch can make
+ *     git say so of any file, through a `.gitattributes`;
  *   - `<entry>` of `highRiskTopics`: what the change does, which no path shows. A session reads the plan
  *     for these and passes what it found with `--topic`; the `spec-reviewer` agent reads the diff for them;
  *   - `not blind`: a story that no independent agent writes a test for. Only a suggestion has this one;
@@ -21,7 +23,9 @@
  * A story's stands in its specification, and counts once that says `Design approved`, because the
  * approving review covers it. Any other issue's stands in its notes, where the last such line counts and
  * must say `confirmed by the operator`. `Accepts:` names each rule the operator overrode, and only those:
- * a rule the diff hits and the line does not name makes the change `high` again.
+ * a rule the diff hits and the line does not name makes the change `high` again. On a branch with several
+ * issues each of them has to accept it, because the diff does not say which one made the change. A line that
+ * looks like a tier and is not in this form is refused, since skipping it could leave an older `low` standing.
  *
  * THE FAILURE THIS PREVENTS. No incident yet. Were it wrong, a pull request would tell its reader that a
  * change is low risk after the change had outgrown what they agreed to, and they would skim it.
@@ -38,8 +42,8 @@
  *   RISK_TIER_ROOT=<dir>   over another checkout
  *
  * It prints `risk: low` or `risk: high`, then one line per reason, and exits 0 with either, because a tier
- * is an answer and not a failure. It exits 2 when it cannot read the policy, git or the tracker, and the
- * change is then `high`. The rules are read as `origin/main` has them, so a branch cannot loosen the ones
+ * is an answer and not a failure. It exits 2 when it cannot read the policy, git or the tracker, when the
+ * branch changes nothing, or when a tracked change is not committed, and the change is then `high`. The rules are read as `origin/main` has them, so a branch cannot loosen the ones
  * that judge it. Needs `git`, and `bd` for an issue with no specification. Its selftest skips on Windows.
  */
 import { spawnSync } from 'node:child_process'
@@ -60,13 +64,14 @@ const KINDS = [...LOW_KINDS, 'story']
 const matches = (entry, path) => (entry.endsWith('/') ? path.startsWith(entry) : path === entry || path.endsWith(`/${entry}`))
 
 /** The rules that this change hits, each with what hit it. */
-export function hitsOf({ policy, paths, lines = 0, topics = [], disagreement = false }) {
+export function hitsOf({ policy, paths, lines = 0, binary = [], topics = [], disagreement = false }) {
   const hits = []
   for (const entry of policy.highRiskPaths) {
     const found = paths.filter((path) => matches(entry, path))
     if (found.length) hits.push({ rule: entry, why: `it touches ${found[0]}${found.length > 1 ? ` and ${found.length - 1} more` : ''}` })
   }
   if (lines > policy.lowRiskMaxLines) hits.push({ rule: 'lines', why: `it changes ${lines} lines, more than ${policy.lowRiskMaxLines}` })
+  if (binary.length) hits.push({ rule: 'binary', why: `git counts no lines of ${binary[0]}${binary.length > 1 ? ` and ${binary.length - 1} more` : ''}` })
   for (const topic of topics) hits.push({ rule: topic, why: 'the change does this' })
   if (disagreement) hits.push({ rule: 'disagreement', why: 'the operator settled how the two agents read the text' })
   return hits
@@ -77,8 +82,11 @@ export function hitsOf({ policy, paths, lines = 0, topics = [], disagreement = f
  * a specification is approved. Without it the text is an issue's notes, and the line itself has to say so.
  */
 export function confirmedTier(text, approved) {
-  const line = [...(text ?? '').matchAll(/^\*\*Risk:\*\*[ \t]*(.*)$/gm)].at(-1)?.[1]
-  if (line === undefined) return null
+  const lines = (text ?? '').split(/\r?\n/).filter((row) => /\*\*\s*risk\b|^\W*risk\W*:/i.test(row))
+  if (!lines.length) return null
+  const odd = lines.find((row) => !/^\*\*Risk:\*\*/.test(row))
+  if (odd !== undefined) throw new Error(`a line gives a risk tier and does not open with \`**Risk:**\`: ${odd}`)
+  const line = lines.at(-1).slice('**Risk:**'.length).trim()
   const tier = /^(low|high)\b/.exec(line)?.[1]
   if (!tier) throw new Error(`a \`**Risk:**\` line says neither low nor high: ${line}`)
   const accepts = [...(/\bAccepts:(.*)$/.exec(line)?.[1] ?? '').matchAll(/`([^`]+)`/g)].map((m) => m[1])
@@ -88,17 +96,16 @@ export function confirmedTier(text, approved) {
 /** The tier of a written change: the confirmed ones of its issues, raised by each hit none of them accepts. */
 export function tierOf({ issues, hits }) {
   const reasons = []
-  const accepted = new Set()
   for (const { id, risk } of issues) {
     if (!risk) reasons.push(`${id}: nobody gave it a tier`)
     else if (!risk.confirmed) reasons.push(`${id}: its tier is a suggestion that the operator has not confirmed`)
     else {
       if (risk.tier === 'high') reasons.push(`${id}: confirmed as high`)
-      for (const rule of risk.accepts) accepted.add(rule)
     }
   }
-  for (const { rule, why } of hits) if (!accepted.has(rule)) reasons.push(`\`${rule}\`: ${why}`)
-  const overridden = hits.filter(({ rule }) => accepted.has(rule)).map(({ rule, why }) => `\`${rule}\`: ${why}`)
+  const accepted = (rule) => issues.every(({ risk }) => risk?.confirmed && risk.accepts.includes(rule))
+  for (const { rule, why } of hits) if (!accepted(rule)) reasons.push(`\`${rule}\`: ${why}`)
+  const overridden = hits.filter(({ rule }) => accepted(rule)).map(({ rule, why }) => `\`${rule}\`: ${why}`)
   return { tier: reasons.length ? 'high' : 'low', reasons, overridden }
 }
 
@@ -163,9 +170,13 @@ function run(argv) {
     return { id, risk: confirmedTier([].concat(JSON.parse(r.stdout))[0]?.notes) }
   }
   const rows = git(['diff', '--numstat', '--no-renames', '-z', `${TRUNK}...HEAD`]).split('\0').filter(Boolean).map((row) => row.split('\t'))
+  if (!rows.length) throw new Error(`this branch changes nothing against ${TRUNK}`)
+  if (git(['status', '--porcelain', '--untracked-files=no']).trim()) throw new Error('a tracked change is not committed, and this reads commits')
   const uncounted = policy.beforeApprovalPaths ?? []
-  const lines = rows.filter(([, , path]) => !uncounted.some((prefix) => path.startsWith(prefix))).reduce((sum, [added, deleted]) => sum + (Number(added) || 0) + (Number(deleted) || 0), 0)
-  const hits = hitsOf({ policy, paths: rows.map(([, , path]) => path), lines, topics, disagreement })
+  const counted = rows.filter(([, , path]) => !uncounted.some((prefix) => path.startsWith(prefix)))
+  const binary = counted.filter(([added]) => added === '-').map(([, , path]) => path)
+  const lines = counted.reduce((sum, [added, deleted]) => (added === '-' ? sum : sum + Number(added) + Number(deleted)), 0)
+  const hits = hitsOf({ policy, paths: rows.map(([, , path]) => path), lines, binary, topics, disagreement })
   const { tier, reasons, overridden } = tierOf({ issues: rest.map(readIssue), hits })
   return print(tier, reasons, overridden)
 }
@@ -204,6 +215,10 @@ function selftest() {
       over: '**Risk:** low, confirmed by the operator on 2026-12-28. A patch. Accepts: `package-lock.json`.',
       raised: '**Risk:** low, confirmed by the operator on 2026-12-28.\n**Risk:** high, confirmed by the operator on 2026-12-29.',
       odd: '**Risk:** medium, confirmed by the operator on 2026-12-28.',
+      bullet: '**Risk:** low, confirmed by the operator on 2026-12-28.\n- **Risk:** high, confirmed by the operator on 2026-12-29.',
+      colon: '**Risk:** low, confirmed by the operator on 2026-12-28.\n**Risk**: high, confirmed by the operator on 2026-12-29.',
+      inline: '**Risk:** low, confirmed by the operator on 2026-12-28.\nOperator, 2026-12-29: **Risk:** high',
+      plain: '**Risk:** low, confirmed by the operator on 2026-12-28.\n  Risk: high',
       none: '',
     }
     // Under `.git`, so that no branch below holds the stub tracker.
@@ -247,17 +262,25 @@ function selftest() {
     says('a topic the review found makes it high', cli('ok', '--topic', 'secrets'), 'high', '`secrets`')
     says('a disagreement the operator settled makes it high', cli('ok', '--disagreement'), 'high', '`disagreement`')
     fails('a tier that is neither word is refused', cli('odd'), 'neither low nor high')
+    for (const id of ['bullet', 'colon', 'inline', 'plain']) fails(`a later tier in another form is refused, not skipped (${id})`, cli(id), 'does not open with')
     fails('an issue the tracker does not have is refused', cli('gone'), 'bd show gone')
     fails('no issue is refused', cli(), 'usage:')
     branch({ 'app/package-lock.json': 'a\n' })
     says('a lockfile raises a confirmed low change, and is named', cli('ok'), 'high', 'app/package-lock.json')
     says('one the operator accepted does not', cli('over'), 'low', 'accepted by the operator: `package-lock.json`')
+    says('one issue\'s override does not cover another issue', cli('over', 'ok'), 'high', '`package-lock.json`')
     branch({ 'app/package-lock.json': 'a\n', 'app/package.json': 'a\n' })
     says('an override covers only the rule it names', cli('over'), 'high', '`package.json`')
     branch({ 'app/src/a.js': 'a\n'.repeat(most) })
     says('a change of exactly the most lines is low', cli('ok'), 'low')
     branch({ 'app/src/a.js': 'a\n'.repeat(most + 1) })
     says('one line more is high', cli('ok'), 'high', '`lines`')
+    branch({ 'app/src/a.js': 'a\0b\n' })
+    says('a file git counts no lines of is high', cli('ok'), 'high', '`binary`')
+    branch({ 'app/src/a.js': 'a\n'.repeat(most + 1), 'app/src/.gitattributes': '*.js -diff\n' })
+    says('a branch that has git call its code binary is high', cli('ok'), 'high', '`binary`', '`.gitattributes`')
+    branch({ '.claude/settings.json': '{}\n' })
+    says('the file that starts the hooks makes it high', cli('ok'), 'high', '`.claude/`')
     branch({ 'docs/guide.md': 'a\n'.repeat(most + 1) })
     says('a long document is low', cli('ok'), 'low')
     branch({ 'policy/delivery.json': '{}\n' })
@@ -267,6 +290,11 @@ function selftest() {
     branch({ [`${specDirectory}/s.1.md`]: spec('Draft', 'low, confirmed by the operator on 2026-12-28.'), 'app/src/a.js': 'a\n' })
     const draft = cli('s.1')
     says('a draft does not, whatever it says', draft, 'high', 'has not confirmed')
+    branch({ 'app/src/a.js': 'a\n' })
+    write('app/src/a.js', 'b\n')
+    fails('a change that is not committed is refused', cli('ok'), 'not committed')
+    git(['reset', '--quiet', '--hard', base])
+    fails('a branch that changes nothing is refused', cli('ok'), 'changes nothing')
   } finally {
     rmSync(scratch, { recursive: true, force: true })
   }

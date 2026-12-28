@@ -52,7 +52,8 @@ It opens with the risk tier, for a branch that carries issues and is no draft. R
 `node scripts/check-risk-tier.mjs <issue id>...`, with `--topic` for each topic the review named and
 `--disagreement` where the operator settled one between a story's two agents. Give the tier, who confirmed it,
 each reason it printed, and the places the review says a mistake would cost most. Never say that the rest is
-safe, because no check shows that.
+safe, because no check shows that. Where an issue has no confirmed tier, as a feature's own has none, get one
+as the `work` skill § 1 says, with the kind `small-change` where the branch changes documents alone.
 
 Then comes any register entry or prerequisite the caller names, then each conflict step 2 found,
 with the pull request it is against.
@@ -69,7 +70,7 @@ On the host, in `approval` mode with an App (`githubAppId`, `policy/tool-setting
 `node scripts/gh-as-app.mjs` in place of that `gh`: the App is then the author, so the operator
 can approve it.
 
-Label it with its tier: `gh label create risk:<tier> --force`, then `gh pr edit <number> --add-label risk:<tier>`,
+Unless it is a draft or carries no issue, label it with its tier: `gh label create risk:<tier> --force`, then `gh pr edit <number> --add-label risk:<tier>`,
 and `--remove-label` for the other tier's. Where GitHub refuses, go on, since the body says the same.
 
 Open it ready for review, since GitHub merges no draft. For a draft, add `--draft`, hand the caller its
@@ -97,7 +98,9 @@ not a failing check, and starting it again is not a second watcher.
 ## 6. Act on the outcome
 
 The watcher ends once all checks have finished. For a failing check, find its cause with the
-`root-cause` skill, push the fix, and watch again from step 5. After `rootCauseMaxFixes`
+`root-cause` skill, push the fix, and watch again from step 5. After every push to an open pull request, run
+the risk tier's command of step 4 again, and correct the body and the label where its answer changed, because
+a fix can add what the operator never agreed to. After `rootCauseMaxFixes`
 (`policy/agent-workflows.json`) pushes that each left a check failing, push no further fix: hand the
 caller each failing check and each fix, and leave the pull request open, because a loop with no
 bound spends without converging.

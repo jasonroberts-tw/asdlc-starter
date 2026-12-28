@@ -59,7 +59,7 @@ These are the rules. The operator can still override them for one change.
 
 - **What the change touches:** sign-in and permissions, secrets, money, personal data, stored data and its migrations, an interface that others outside the repository call, or a new dependency.
 - **A path in `highRiskPaths`,** a new key in `policy/delivery.json`. It starts with what every Target has: manifests and lockfiles, `.github/`, `.harness/`, `policy/`, `scripts/` and the hook files. A Target adds its own, such as the folder of its sign-in code.
-- **More lines than `lowRiskMaxLines`,** a new key beside it.
+- **More lines than `lowRiskMaxLines`,** a new key beside it, or a file whose lines git cannot count.
 - **For a story, a disagreement between its two agents that the operator had to settle.**
 
 A blocking gap in the review stops the change at any tier.

@@ -105,15 +105,15 @@ story adds its line at its own place in it.
 
 ## 8. Gate 2: design approval
 
+Where the story's draft pull request is already open, go straight to the `--record` command below, before
+any edit, review, rebase or push: a push can dismiss an approval the operator has given.
+
 Suggest the story's risk tier with `node scripts/check-risk-tier.mjs --suggest <kind> <path>...`: the kind is
 `blind-story` where every criterion has an automated test and `blind-story.md` of the `work` skill applies, else
-`story`, and the paths are the modules'. It prints topics that no path shows: read the design for each, and
+`story`, and the paths are the modules' and every file step 9 will commit. It prints topics that no path shows: read the design for each, and
 add `--topic` for one it touches. Write `**Risk:** <tier>. <reason>.`, naming each rule that hit. The
 approving review confirms the line, so put it first among the choices. Where the operator overrides it, write
 their tier and reason with `Accepts:` and each rule they overrode, in backticks, before they approve.
-
-Where the story's draft pull request is already open, go straight to the `--record` command below, before
-any review, rebase or push: a push can dismiss an approval the operator has given.
 
 Before the gate, since a review after it can undo the approval, hand the `adversarial-verifier`
 agent the specification and its new decision records, and act on its report as the `work` skill § 6

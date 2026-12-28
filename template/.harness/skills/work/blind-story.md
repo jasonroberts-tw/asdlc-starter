@@ -54,7 +54,8 @@ holds the old files, and an agent goes by its files. Give the command as long as
 packages in both clones.
 
 - **The specification** changes through the `specify` skill § 9, its new approval included. Write a settled
-  reading beside the contract it settles, and name the criterion. Name in `amend` each decision record or
+  reading beside the contract it settles, and name the criterion. Such a disagreement makes the story `high`
+  risk, unless the operator has you add `disagreement` to its `Accepts:` in the same approval. Name in `amend` each decision record or
   feature's spec that changed with it.
 - **A signature** changes in the specification alone. The `implementer` then changes its file, which holds code
   that the `test-writer` may not see.
@@ -107,7 +108,8 @@ files it came in first, with `amend`. `send` refuses the round after `rootCauseM
 - **A failing check, or a change the operator asks for,** once the pull request is open. You still write no
   code or test, although the `open-pr` skill § 6 has its session push the fix. Find the cause, and send it
   to the agent that wrote the file: a check's with `--gate`, the operator's with `--operator`. A request that
-  changes what the story does changes the specification first, as § 2 says. Then § 3 and § 4 again, and push.
+  changes what the story does changes the specification first, as § 2 says. Then § 3 and § 4 again, and push, with the risk tier
+  brought up to date as the `open-pr` skill § 6 says.
   Where the containers were removed, `start` brings them back, with the specification as it now stands.
 - **§ 8, the close.** After the merge, `node scripts/blind-agents.mjs remove <story id>`, run in the primary
   checkout, deletes the containers. They stay until then, unless another story needs their place, because a review can still send either agent back.
