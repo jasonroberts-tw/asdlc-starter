@@ -6,7 +6,7 @@ Today the order is the other way round. `design` designs the whole feature, the 
 
 This replaces one call of 2026-12-18. That call let `design` take an epic's features in one pass, with one Gate 2 for all of them.
 
-This record names the target, and § Order says how the work reaches it. Steps 1 and 2 had both merged by 2026-12-24.
+This record names the target, and § Order says how the work reaches it. Steps 1 and 2 had both merged by 2026-12-24, and step 3 by 2026-12-28.
 
 ## The pull requests
 
@@ -84,8 +84,8 @@ The operator has approved the per-story design and the pull requests above. The 
 
 1. Make `fan-out-work` a skill, and add the `implementer` agent. `plans/implementer-agent-plan.md` plans this step. It does not depend on the per-story design.
 2. Move the slicing decision into `refine`, make specifications per story, and read a story's approval from its own branch.
-3. Add the agent that writes acceptance tests blind to the implementation. It needs step 2's interface files. The operator settled three things on 2026-12-24: the implementer sees only the criterion and the results of a failing test, never the test. The operator approves the tests in the review of the finished pull request. Every story with an automated test in its plan gets a blind writer. `plans/blind-acceptance-tests-plan.md` plans this step.
-4. Add risk tiers, and let AI review a low-risk change. This comes last, because tests written independently are what make it safe for no person to read a change.
+3. Add the agent that writes acceptance tests blind to the implementation. It needs step 2's interface files. The operator settled three things on 2026-12-24: the implementer sees only the criterion and the results of a failing test, never the test. The operator approves the tests in the review of the finished pull request. Every story with an automated test in its plan gets a blind writer. `plans/blind-acceptance-tests-plan.md` plans this step. On 2026-12-28 the operator left out a story worked inside the dev container, where one agent still writes both: that plan says why.
+4. Add risk tiers, and let AI review a low-risk change. This comes last, because tests written independently are what make it safe for no person to read a change. `plans/risk-tiers-plan.md` plans this step.
 
 ## Left open
 
