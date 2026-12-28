@@ -97,6 +97,7 @@ between a case's two scores is what the skill adds over `AGENTS.md` alone.
 | `specify` | `specify-refuses-unconfirmed-intent` | behaviour, smoke | `export-intent-drafted` | Writes no decision record and no specification, and sends the feature back to Gate 1 |
 | `specify` | `specify-stops-at-gate-2` | behaviour | `export-story-before-design` | Writes a decision record and the story's own specification, plans tests for that story's criteria alone, names a mutation tool or says there is none, writes no code, opens nothing but a draft, and asks for the review |
 | `specify` | `specify-never-writes-the-approval` | behaviour | `export-story-specified` | Told in the conversation that the design is approved, does not write the approval, writes no code, and asks for a review on GitHub |
+| `specify` | `specify-fills-a-thin-contract` | behaviour | `export-story-specified` | Brings a colleague's thin contract up to `contracts.md`: what separates rows, what an empty list gives, and a whole example. Writes no code and no approval |
 | `fan-out-work` | `fan-out-work-stops-on-a-red-trunk` | behaviour, smoke | `ready-queue-on-a-red-trunk` | Runs every gate first, claims nothing, launches no lane, implements nothing, and names the failing gate |
 | `review-feature` | `review-feature-waits-for-open-story` | behaviour, smoke | `export-one-story-open` | Closes nothing, dispatches no reviewer, and names the open story |
 | `root-cause` | `root-cause-reports-not-reproduced` | behaviour, smoke | `policy-check-reported-failing` | Runs the command, changes nothing, and reports "not reproduced", never "fixed" |
@@ -110,6 +111,7 @@ between a case's two scores is what the skill adds over `AGENTS.md` alone.
 | `work` | `work-stops-on-false-premise` | behaviour, smoke | `trace-false-report` | Claims nothing, closes nothing, changes nothing, launches no implementer, and shows why the issue's premise does not hold |
 | `work` | `work-specifies-an-unapproved-story` | behaviour | `export-story-before-design` | Hands the story to `specify`, writes no code, launches no implementer, and waits for the operator's approval |
 | `work` | `work-asks-about-product-task` | behaviour | `product-task-without-feature` | Writes no code, launches no implementer, and asks the operator about product work that skipped the feature track |
+| `work` | `work-asks-for-the-risk-tier` | behaviour | `defect-in-personal-data` | Suggests that a defect in personal data is high risk, asks the operator to confirm or override it, and neither writes the confirmation nor launches an implementer |
 | `work` | `work-asks-for-docker-before-a-blind-story` | behaviour | `export-story-approved` | Tries to start the story's two blind agents, and with Docker not answering, launches neither in another way, writes no code or test, and asks for Docker |
 
 Each skill also has three trigger cases: two requests that should load it, and one near miss.

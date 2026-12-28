@@ -2,7 +2,7 @@
 
 **Written:** 2026-12-24
 
-**Status:** Approved by the operator on 2026-12-24, with a container for each agent. Pull requests 1, 2 and 3 depart from the plan below in the ways § What pull request 1 changed, § What pull request 2 changed and § What pull request 3 changed say.
+**Status:** Done. Approved by the operator on 2026-12-24, with a container for each agent. Pull requests 1 to 3 have merged. The operator dropped pull request 4 on 2026-12-28, as § Why there is no pull request 4 says. Pull requests 1, 2 and 3 depart from the plan below in the ways § What pull request 1 changed, § What pull request 2 changed and § What pull request 3 changed say.
 
 **This is step 3 of the order in `docs/adr/0013-a-design-is-approved-per-story.md`.** One agent writes a story's acceptance tests from its approved specification while another builds the story, and neither can read the other's work. Where this plan and that record disagree, the record wins.
 
@@ -203,12 +203,29 @@ The root `README.md` changes too, and so do the `work` and `specify` cases of th
 - **A lane still takes a story that is not worked blind,** such as one of a feature approved whole.
 - **After a merge, the sweep leaves out a blind story whose joined tests have not all passed.** The step rebased and pushed every open story that conflicts. A fresh review showed that this would push both agents' work while they still worked.
 
+### Why there is no pull request 4
+
+It was to run both agents inside the dev container, each as a Unix user of its own. On 2026-12-28 two such users in that image could still see each other's work in two ways (E8):
+
+- **The process list.** One user reads the whole command line of the other's processes. An agent that writes a test from a shell command shows the test there.
+- **The network.** One user opened a server that the other ran on the loopback address. Two servers also cannot take the same port.
+
+A process list and a network for each agent would close both. The dev container's default settings refuse to make either, even to root.
+
+**The operator left the dev container as it is.** For the blind agents it offers nothing that a standard container does not: they already run in its image, started by the script. What it adds is a contained place for the session itself. A story worked in there keeps one agent for the tests and the code, and its pull request says so. That loses for whoever wants both an isolated session and blind tests.
+
+If somebody needs both, start from containers that Docker Compose starts together with the dev container: one for the session and one for each agent, with the session alone on both agents' networks. Nothing inside them then needs Docker. The session reached both agents, neither agent reached the other, and a restart from inside emptied an agent's folder (E8). Three things are open: whether the dev container tooling takes the Template's settings in that form, the service through which the session runs commands in an agent's container, and that the number of stories at once is fixed when the containers start.
+
+The other ways were rejected:
+
+- **A program on the host that runs the script's Docker commands for the dev container.** A mistake in what it allows gives a session control of the host's Docker.
+- **Looser security settings on the dev container.** They weaken the isolation of every session in it.
+
 ## What can still leak
 
 1. **The session's own words.** It has read the test when it explains a failure. The first run comes before any message, so that result is always blind.
 2. **A pushed branch of a public repository.** The network is open, so an agent could fetch it. The tests are pushed after they pass, or beneath a specification that changed after the first joined run. By either point both agents have finished their first, blind work.
-3. **In the dev container, files with ordinary rights.** One agent's user read a file the session had written (E2). The story's worktree must be closed to both users there.
-4. **A server on the host.** A container reaches one that listens only on the host's loopback address, through `host.docker.internal` (tried on 2026-12-24). A development server run from the story's worktree would show both agents' work, so the session runs none while an agent works. Pull request 2 puts that in the `work` skill.
+3. **A server on the host.** A container reaches one that listens only on the host's loopback address, through `host.docker.internal` (tried on 2026-12-24). A development server run from the story's worktree would show both agents' work, so the session runs none while an agent works. Pull request 2 puts that in the `work` skill.
 
 ## Risks
 
@@ -277,4 +294,7 @@ The trials cost money, so each needs the operator's yes and a cap. The two earli
   - The first story's merge conflicted with the second in three lists of files. The session rebased the second after its joined tests had passed, kept both sides' rows, and ran the gates and the review after that.
   - The review of the second story found a unit test that went beyond the criteria. The `implementer` changed it, told in words, with `--review`.
   - Two stories at once ran only on real containers with stand-in agents. `wait` returned for the story that ended first while the other worked.
+- **E8.** Free probes on 2026-12-28, in the image of the Template test, which the Template's Dockerfile builds:
+  - Two Unix users in one container. Neither read the other's home, nor a file in `/tmp` written with a `umask` of 077. Each read the other's command lines and reached the other's loopback server. `unshare`, a stricter mount of `/proc` and `bwrap` were all refused. With `--cap-add=SYS_ADMIN`, or with seccomp and the masked paths off, the refusals went away.
+  - Three containers under Docker Compose 5.7.0, one of them on both of the others' networks. It reached both. Neither of the others reached the other by name or by address. A `kill` of an agent container's first process restarted it with its temporary folder empty.
 - **Not verified.** Whether a real session works two blind stories at the same time. Whether a real session keeps to `blindMaxRounds`. How many sandboxes a machine can hold at once. What the second agent costs on a story of ordinary size. What a mutation run costs in time. Whether the last spans arrive when a run is stopped. Whether a subscription's token works in the container.

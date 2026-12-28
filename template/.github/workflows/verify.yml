@@ -62,6 +62,8 @@ jobs:
         run: mise run protected-tests:check
       - name: the protected-tests gate, negative-tested over a scratch checkout
         run: mise run protected-tests:selftest
+      - name: the risk tier of a change, negative-tested over a scratch repository and a stub tracker
+        run: mise run risk-tier:selftest
       - name: the traceability check, negative-tested over a scratch checkout and a stub tracker
         run: mise run trace:selftest
       - name: the CLI integrations and generated-file ownership, negative-tested

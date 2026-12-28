@@ -58,10 +58,9 @@ or consumed, or a UI that criteria depend on. Define the data models and schemas
 signature in the project's own language, exactly as its file will hold it, because step 9 commits it
 as that file and the tests are written against it before the code behind it.
 
-Say too how a test takes hold of each entry point: how it starts it, how it replaces each dependency
-the plan stubs, and how it finds the result, such as the role and name of a button or the shape of an
-error. The `test-writer` agent never sees the code, so it has to guess whatever is missing here, and a wrong
-guess reads as a defect in the code.
+Read `contracts.md` beside this file first, and state for each entry point every part it lists. The
+`test-writer` agent never sees the code, so it has to guess whatever is missing here, and a wrong guess reads
+as a defect in the code.
 
 ## 5. Fitness functions
 
@@ -92,7 +91,7 @@ can be checked mechanically.
 ## 7. One specification
 
 It is `<specDirectory>/<story id>.md`, and the hook finds it by that name. It opens with
-`**Status:** Draft` and `**Feature:** <feature id>`, each on a line of its own. Then come
+`**Status:** Draft`, `**Feature:** <feature id>` and the `**Risk:**` line of step 8, each on a line of its own. Then come
 `## Decisions` (links to the records), `## Runtime`, `## Modules`, `## Contracts`,
 `## Fitness functions` and `## Test plan`. A section that an earlier decision record settles cites it
 and says no more. MUST NOT create a separate design document beside it. Link it with
@@ -107,11 +106,19 @@ story adds its line at its own place in it.
 ## 8. Gate 2: design approval
 
 Where the story's draft pull request is already open, go straight to the `--record` command below, before
-any review, rebase or push: a push can dismiss an approval the operator has given.
+any edit, review, rebase or push: a push can dismiss an approval the operator has given.
+
+Suggest the story's risk tier with `node scripts/check-risk-tier.mjs --suggest <kind> <path>...`: the kind is
+`blind-story` where every criterion has an automated test and `blind-story.md` of the `work` skill applies, else
+`story`, and the paths are the modules' and every file step 9 will commit. It prints topics that no path shows: read the design for each, and
+add `--topic` for one it touches. Write `**Risk:** <tier>. <reason>.`, naming each rule that hit. The
+approving review confirms the line, so put it first among the choices. Where the operator overrides it, write
+their tier and reason with `Accepts:` and each rule they overrode, in backticks, before they approve.
 
 Before the gate, since a review after it can undo the approval, hand the `adversarial-verifier`
 agent the specification and its new decision records, and act on its report as the `work` skill § 6
-says. Raise at the gate a refuted claim that turns on the operator's choice.
+says. Ask it too for each input on which the criteria and the contracts give two results, or none: settle
+each as `contracts.md` says. Raise at the gate a refuted claim that turns on the operator's choice.
 
 Commit the specification and its records, and open a **draft** pull request with the `open-pr` skill,
 naming that review. Its body lists the choices the operator is asked to approve, and says that no

@@ -197,6 +197,14 @@ test the branch listed, each reported and passed; and a checkout with no `origin
 the gate could stop refusing a changed test, and every push would still pass.'''
 run = "node scripts/check-protected-tests.mjs --selftest"
 
+["risk-tier:selftest"]
+description = '''
+The risk tier of a change, negative-tested over a scratch repository and a stub tracker: a manifest, a
+harness path, a topic, one line too many, a tier nobody confirmed and a draft that claims a confirmation
+each make a change `high`, beside controls that stay `low`; and an override covers only the rule it
+names. Without it a pull request could call a change low risk after it outgrew what the operator agreed.'''
+run = "node scripts/check-risk-tier.mjs --selftest"
+
 ["trace:selftest"]
 description = '''
 The traceability check, negative-tested: a criterion no story cites, one the test plan leaves out,

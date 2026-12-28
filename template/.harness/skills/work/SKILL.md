@@ -57,6 +57,17 @@ change, and a `task` with no feature is a harness task.
   feature track. Stop and ask the operator, or, in an autonomous session, say so in a note and leave
   it open.
 
+**Its risk tier.** A story that gets its own specification has its tier there. For any other issue whose notes hold no `**Risk:**` line
+the operator confirmed, name the files the fix will touch and run
+`node scripts/check-risk-tier.mjs --suggest <defect|small-change|harness-task> <path>...`. It prints topics
+that no path shows: add `--topic` for each one the change touches. Tell the operator the suggestion and each
+rule that hit, and ask them to confirm or override it. After the claim, write their answer as a note
+(`bd update <id> --append-notes '<line>'`, in single quotes, because inside double ones the shell runs what
+stands in backticks), on a line of its own:
+`**Risk:** low, confirmed by the operator on <date>. <reason>. Accepts: <each rule they overrode, in backticks>.`
+Leave `Accepts:` out where they overrode none. In an autonomous session write `**Risk:** <tier>, suggested. <reason>.`
+and go on: the change is `high` until they confirm it. Never write a confirmation they did not give.
+
 ## 2. Partition before claiming
 
 With several issues, use the `fan-out-work` skill
@@ -136,6 +147,9 @@ fixes, resumed as § 5 says, with the gaps this list has it fix:
   because a round spent on small fixes finds more of them.
 - **Minor, in wording.** List it in the pull request's body, or with `via-merge` in the close
   reason, and leave it: its fix is new wording no review reads.
+- **A risk tier that no longer holds.** Ask the operator to confirm it anew, and write the answer in a new
+  note as § 1 says. A story's goes through the `specify` skill § 9, its new approval included. No code changes
+  for it.
 - **Outside the issue's scope.** Note it on the issue that already carries it (`bd search`), or
   file it at once with `foundIssueCommand` (`policy/vocabulary.json`). Tell the operator which.
 
@@ -154,7 +168,7 @@ operator goes into a note on the issue, and the issue stays open.
 
 - **`via-pr`, or no route named.** Use the `open-pr` skill, naming the `spec-reviewer` as the
   review that read this change, and wait for it. For a story it takes the draft pull request out of draft
-  with a new body, which names the review that approved the design, and opens with the story's planned tests,
+  with a new body, which names the review that approved the design, and gives, after the risk tier, the story's planned tests,
   each with its criterion, because the operator approves them in this review. Where it has some and was
   not worked blind, the body says that one agent wrote the tests and the code. The body carries the report's `## For the Template`
   draft, when there is one, and the operator files it.
