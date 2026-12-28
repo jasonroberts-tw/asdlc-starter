@@ -278,6 +278,9 @@ cover the cases, what they cost and what they leave out, and
 [decision record 0012](docs/adr/0012-skill-evaluations-run-through-claude-plugin-eval.md) has the
 reasons.
 
+The reviewer trial measures whether the `spec-reviewer` agent stops a change that holds a planted fault. Its
+reviews are paid model runs. [Trial instructions](tests/reviewer/README.md) say when to run it again.
+
 To render integrations for an existing project that already has the common Template files:
 
 ```sh

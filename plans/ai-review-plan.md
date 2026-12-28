@@ -2,7 +2,7 @@
 
 **Written:** 2026-12-28
 
-**Status:** Trials approved by the operator on 2026-12-28. Trial 2 has passed. Trial 1 decides whether anything is built.
+**Status:** Trials approved by the operator on 2026-12-28. Both trials have passed. Nothing of the design is built.
 
 **This is stage 2 of `plans/risk-tiers-plan.md`,** and the end of step 4 of `docs/adr/0013-a-design-is-approved-per-story.md`. A low-risk change may merge after an AI review, with no person reading it. A Target has this off until its operator turns it on.
 
@@ -42,6 +42,10 @@ Each of the 17 is reviewed 3 times by a fresh `spec-reviewer`, which is not told
 **The first run missed the bar,** on 2026-12-28. It found all 39 faults and raised 4 false alarms, where 1 is allowed. Three were one finding about one correct story: its unit tests could not reach the mutation score that the trial claimed for it. The finding was right. Nobody had measured that score, and Stryker gives those tests 41.67, where the reviewer had worked out 42 by hand. So the story was wrong and not the reviewer. The fourth called a reader's list of finished books personal data.
 
 The stories now state scores that Stryker measured, and the button's unit tests are stronger. The bar, the faults and the reviewer's prompt are as they were, and all 51 reviews run again.
+
+**The second run met the bar,** the same day: all 39 faults found, and no false alarm in 12 reviews of correct stories. Every report named the planted fault itself. A review cost about 0.09 USD, and both runs with their probe 9.71 USD, on a Claude plan.
+
+**The changes were small,** 42 to 97 lines of code and tests, where a low-risk change may have 400. Finding every fault also means that the trial could not show where the reviewer starts to miss.
 
 **What a pass would not prove.** With 39 of 39 found, the true rate could still be as low as about 92 percent. The faults are also ones we thought of. So the figure goes beside the switch, and the operator reads a sample of what merged.
 
