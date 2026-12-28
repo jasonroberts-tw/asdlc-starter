@@ -2,7 +2,7 @@
 
 **Written:** 2026-12-28
 
-**Status:** Draft. It waits for the operator's answers to § Decisions for the operator.
+**Status:** Trials approved by the operator on 2026-12-28. Trial 2 has passed. Trial 1 decides whether anything is built.
 
 **This is stage 2 of `plans/risk-tiers-plan.md`,** and the end of step 4 of `docs/adr/0013-a-design-is-approved-per-story.md`. A low-risk change may merge after an AI review, with no person reading it. A Target has this off until its operator turns it on.
 
@@ -41,16 +41,15 @@ Each of the 17 is reviewed 3 times by a fresh `spec-reviewer`, which is not told
 
 ## Trial 2: does an App's approval count?
 
-`scripts/gh-as-app.mjs` says that it does. No record shows that anyone tried it, and GitHub's documentation is silent (E1).
+**Yes.** It ran on 2026-12-28 in `jasonroberts-tw/spec-storming`, whose ruleset requires one approval and dismisses it on a push. GitHub's documentation does not say (E1), and `scripts/gh-as-app.mjs` said so without a record.
 
-In `jasonroberts-tw/spec-storming`, whose ruleset requires one approval:
+| Step | `reviewDecision` |
+|---|---|
+| The operator's account opens a pull request that changes one line of a document | `REVIEW_REQUIRED` |
+| The agents' App approves it | `APPROVED` |
+| A later push | `REVIEW_REQUIRED`, with the App's review `DISMISSED` |
 
-1. The operator's account opens a pull request that changes one line of a document.
-2. The agents' App approves it.
-3. GitHub's API says whether the approval meets the rule, and whether a later push dismisses it.
-4. The pull request is closed unmerged, and its branch deleted.
-
-It costs nothing and needs no second App. It leaves a closed pull request in a public repository.
+The pull request is [closed unmerged](https://github.com/jasonroberts-tw/spec-storming/pull/14), and its branch is deleted. The trial merged nothing: a required check had failed on it, so a merge on an App's approval alone was not seen.
 
 ## The design, if both pass
 
@@ -79,24 +78,20 @@ It costs nothing and needs no second App. It leaves a closed pull request in a p
 - **The mutation score is not run again in CI,** because that would run the branch's code beside the review. The session's own `spec-reviewer` still runs it.
 - **A private repository on GitHub's free plan** has neither rulesets nor environment secrets, so the switch cannot be turned on there.
 
-## Decisions for the operator
+## The operator's answers
 
-1. **Which changes may merge without a person at first?** A story's tier is confirmed by the operator's review on GitHub, which a workflow can check. The confirmation for a defect, a small change or a document is a note in the Tracker, which a session writes and GitHub cannot check.
+Given on 2026-12-28:
 
-   | Option | Where it does worse |
-   |---|---|
-   | **A. Stories only** (proposed) | You still approve every small fix and document, the changes you called safest |
-   | **B. All of them, trusting the note** | A session that misreads your answer, or records one you never gave, gets a change merged that no person saw |
-   | **C. All of them, where you confirm the tier with a comment on the pull request** | You visit each pull request anyway, which saves the reading and not the wait |
+1. **Only stories may merge without a person at first.** The operator's review on GitHub confirms a story's tier, and a workflow can check that. For a defect, a small change or a document the confirmation is a note in the Tracker, which a session writes and GitHub cannot check. The cost is that the operator still approves every small fix.
+2. **The bar for trial 1 stands.** One miss in 39 by chance fails a reviewer that may be good enough, and the prompt is then changed and the trial run again.
 
-2. **Is the bar for trial 1 right?** Proposed: as above. It does worse where one miss in 39 is chance: the trial then fails a reviewer that is good enough, and we change the prompt and run it again.
-3. **Which credential pays for the review in CI?** It can wait until both trials pass. An API key costs money for each review. A token from a personal Claude plan costs nothing extra, but a team cannot share one person's plan.
+Still open: which credential pays for the review in CI. It waits until trial 1 passes. An API key costs money for each review. A token from a personal Claude plan costs nothing extra, but a team cannot share one person's plan.
 
 ## Pull requests
 
 | Order | What it holds | Starts when |
 |---|---|---|
-| 1 | The trial's stories, faults and runner under `tests/`, and its result | The operator agrees to this plan |
+| 1 | The trial's stories, faults and runner under `tests/`, and its result | Now |
 | 2 | The workflow, the switch, `INSTALL.md` for the second App, and the doctor's check of the environment | Both trials pass |
 | 3 | The daily sample | 2 has merged |
 
@@ -104,5 +99,5 @@ It costs nothing and needs no second App. It leaves a closed pull request in a p
 
 - **E1.** GitHub's documentation, read on 2026-12-28. Approvals come from "people with write permissions". It says nothing of an App's. It warns that a `pull_request_target` workflow must not check out untrusted code. An environment can limit its secrets to chosen branches, and for a private repository that needs GitHub Pro or Team.
 - **E2.** The documentation of `anthropics/claude-code-action`, read on 2026-12-28. It takes an API key, a token from a personal Pro or Max plan, or a cloud provider's sign-in. It can return a verdict in a fixed form. It says of its limits on tools: "It is not a sandbox."
-- **E3.** The ruleset of `jasonroberts-tw/spec-storming`, read on 2026-12-28, requires one approval and dismisses it on a push. It also holds `require_extra_approval_for_unattributed_changes`, whose effect on a pull request that an App opened nobody here has read about. Trial 2 has the operator's account open its pull request, so it does not answer that.
+- **E3.** The ruleset of `jasonroberts-tw/spec-storming`, read on 2026-12-28, requires one approval and dismisses it on a push. It also holds `require_extra_approval_for_unattributed_changes`, whose effect on a pull request that an App opened nobody here has read about. Trial 2 had the operator's account open its pull request, so it does not answer that.
 - **Not verified.** Whether a workflow can read all of a large diff through the API. What a review in CI costs. Whether an App may turn on auto-merge.
