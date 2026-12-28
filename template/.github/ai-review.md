@@ -35,6 +35,6 @@ Set one of the two credentials, not both. Then delete the key's file from your m
 
 Set `aiReview` to `on` in `policy/delivery.json`, in a pull request that you review. Then run `node scripts/doctor.mjs`, which asks GitHub whether the two environments are as this says.
 
-To turn it off, set it back to `off`. For one pull request, add the label `risk:high` before the review: an approval already given stays until you dismiss it. AI reviews each commit once, so a pull request it did not approve waits for you, or for a new push.
+To turn it off, set it back to `off`. For one pull request, add the label `risk:high` before the review: an approval already given stays until you dismiss it. AI reviews each commit once, so a pull request it did not approve waits for you, or for a new push. A story whose branch had an earlier pull request always waits for you.
 
 **An organization on a Claude Team or Enterprise plan** can use Claude Approvals in place of this, with a policy file that says the same. Leave `aiReview` off then.

@@ -17,8 +17,9 @@
  *   1. `aiReview` is `on`, and `reviewMode` is `approval`;
  *   2. the pull request is open, is no draft, goes into `main` and never went anywhere else, comes from a branch of
  *      this repository, still has this head, and does not carry the label `risk:high`;
- *   3. the newest run of `.github/workflows/verify.yml` for this head succeeded, and no other pull request ever had
- *      this head: GitHub does not say which of the two a run belongs to, and the other's base can hold altered gates;
+ *   3. the newest run of `.github/workflows/verify.yml` for this head and this branch succeeded, and the branch never
+ *      had another pull request: GitHub does not say which one a run belongs to, and the other's base can hold
+ *      altered gates;
  *   4. it carries one story: one specification on its own branch, `agent/<story id>-...`, that says
  *      `Design approved` and `**Risk:** low`, and cites a review of that text on this pull request, by a person
  *      who can write to the repository. `scripts/check-design-approval.mjs` says so in CI too, as the branch has it;
@@ -26,9 +27,10 @@
  *   6. it changes at most `aiReviewMaxLines` lines outside `beforeApprovalPaths`, and no file at the root or
  *      under a name that opens with a dot, where tools look for their settings;
  *   7. under `docs/` it changes only its own specification, decision records and new lines of
- *      `protectedTestsFile`. A feature's criteria are the operator's, and a removed line lifts a protection;
+ *      `protectedTestsFile`. A feature's criteria are the operator's, and a removed line lifts a protection.
+ *      It changes no test that `main` lists there;
  *   8. every file is a plain one whose text GitHub gives, in a patch the reviewer can read whole;
- *   9. nobody asked for changes, and AI has not reviewed this head before. A second try could pass by chance.
+ *   9. nobody still asks for changes, and AI has not reviewed this head before. A second try could pass by chance.
  *
  * Every other pull request waits for a person, as it does with `aiReview` off.
  *
@@ -44,6 +46,8 @@
  *
  * WHERE IT LOSES. A fault the reviewer does not see merges unread. `plans/ai-review-plan.md` in the Template's own
  * repository measured it on changes of 42 to 97 lines, which is why `aiReviewMaxLines` starts at 100.
+ *
+ * A review whose workflow is cancelled before it is posted leaves no trace, and can be asked for again.
  *
  * Exit 0 with an answer, `go=false` included, and 2 when it cannot get one: the job then fails, and nothing is
  * approved. Needs `gh` with GH_TOKEN, and `claude` for `review`. Its selftest skips on Windows, because its
@@ -66,15 +70,18 @@ const MOST_FILES = 300
 /** The reviewer's Read tool refuses a longer file, and its search leaves out a longer line. */
 const MOST_BYTES = 200_000
 const MOST_IN_LINE = 2000
-/** How many of the repository's latest pull requests to look through for another with this head. */
-const MOST_PAGES = 10
+/** A base that a person changed, and one that GitHub changed because the old one was merged away. */
+const BASE_CHANGES = ['base_ref_changed', 'automatic_base_change_succeeded']
 
 const DIFF = ['-H', 'Accept: application/vnd.github.diff']
 const RAW = ['-H', 'Accept: application/vnd.github.raw']
 
+/** Asks GitHub. The selftest puts its stand-in here, because a process for each question makes it take minutes. */
+let ask = (args, { token, input }) =>
+  spawnSync('gh', ['api', ...args], { env: token ? { ...process.env, GH_TOKEN: token } : process.env, input, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+
 function gh(args, { token, input, missing = false } = {}) {
-  const env = token ? { ...process.env, GH_TOKEN: token } : process.env
-  const r = spawnSync('gh', ['api', ...args], { env, input, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+  const r = ask(args, { token, input })
   if (missing && r.status !== 0 && /\(HTTP 404\)/.test(r.stderr)) return null
   if (r.error || r.status !== 0) throw new Error(`\`gh api ${args.filter((arg) => !arg.startsWith('-')).join(' ')}\` failed: ${r.error?.message ?? r.stderr.trim()}`)
   return r.stdout
@@ -93,48 +100,44 @@ function read({ repo, policy, pull, head }) {
   const files = compared.files ?? []
   const diff = gh([...DIFF, `${repo}/compare/${main}...${head}`])
   const runs = pages(`actions/workflows/verify.yml/runs?head_sha=${head}&event=pull_request&per_page=100`, 'workflow_runs')
-  const events = pages(`issues/${pull}/timeline?per_page=100`)
+  // GitHub records a change of the base that it made itself in the first of these alone.
+  const events = [...pages(`issues/${pull}/events?per_page=100`), ...pages(`issues/${pull}/timeline?per_page=100`)]
+  const others = pages(`pulls?state=all&head=${encodeURIComponent(`${about.base.repo.full_name.split('/')[0]}:${about.head.ref}`)}&per_page=100`).map(({ number }) => number).filter((number) => number !== about.number)
+  const isProtected = (textAt(policy.protectedTestsFile, main) ?? '').split('\n').map((line) => line.trim().split(/\s+/)[0]).filter((path) => path && !path.startsWith('#'))
   const reviews = pages(`pulls/${pull}/reviews?per_page=100`)
   const specs = files
     .filter(({ filename, status }) => status !== 'removed' && filename.startsWith(`${policy.specDirectory}/`) && filename.endsWith('.md'))
     .map(({ filename }) => ({ path: filename, text: textAt(filename, head) ?? '' }))
     .filter(({ text }) => specHeader(text).feature !== null)
-  // A run is created when its pull request changes, so another with this head was updated no earlier.
-  const since = runs.map((run) => run.created_at).sort()[0]
-  const others = []
-  let searched = since === undefined
-  for (let page = 1; page <= MOST_PAGES && !searched; page += 1) {
-    const some = json(`pulls?state=all&sort=updated&direction=desc&per_page=100&page=${page}`)
-    others.push(...some.filter((other) => other.number !== about.number && other.head.sha === head).map(({ number }) => number))
-    searched = some.length < 100 || Date.parse(some.at(-1).updated_at) < Date.parse(since) - 60_000
-  }
   const cited = specs.length === 1 ? specHeader(specs[0].text).review : null
   const design = cited && reviews.find(({ id }) => String(id) === cited.id)
   const reviewed = design ? textAt(specs[0].path, design.commit_id) : null
   const role = design?.user ? JSON.parse(gh([`${repo}/collaborators/${encodeURIComponent(design.user.login)}/permission`], { missing: true }) ?? '{}').permission : undefined
-  return { about, main, files, diff, commits: compared.commits ?? [], total: compared.total_commits, runs, events, reviews, specs, others, searched, cited, design, reviewed, role }
+  return { about, main, files, diff, commits: compared.commits ?? [], total: compared.total_commits, runs, events, reviews, specs, others, isProtected, cited, design, reviewed, role }
 }
 
 const APPROVES = 'AI reviewed this low-risk change and approves it. No person has read it.'
 const STOPS = 'AI reviewed this change and does not approve it. A person has to review it.'
 
 /** Why a person has to review this change: every reason, or none when AI may. */
-export function reasonsAgainst({ policy, pull, head, repository, about, files, diff, commits, total, runs, events, reviews, specs, others, searched, cited, design, reviewed, role }) {
+export function reasonsAgainst({ policy, pull, head, repository, about, files, diff, commits, total, runs, events, reviews, specs, others, isProtected, cited, design, reviewed, role, reviewer }) {
   const against = []
   const must = (holds, reason) => { if (!holds) against.push(reason) }
   must(policy.aiReview === 'on', '`aiReview` is not `on`')
   must((policy.reviewMode ?? 'approval') === 'approval', '`reviewMode` is not `approval`')
   must(about.state === 'open' && !about.draft, 'the pull request is not open, or is a draft')
   must(about.base.ref === 'main', `it goes into ${about.base.ref}`)
-  must(!events.some(({ event }) => event === 'base_ref_changed'), 'its base was changed, so its checks may have run against another one')
+  must(!events.some(({ event }) => BASE_CHANGES.includes(event)), 'its base was changed, so its checks may have run against another one')
   must(about.head.repo?.full_name === about.base.repo.full_name, 'its branch is in another repository')
   must(about.head.sha === head, 'its head has moved')
   must(!about.labels.some(({ name }) => name === 'risk:high'), 'it carries the label risk:high')
-  const newest = runs.filter(({ path, head_sha: sha }) => path.split('@')[0] === VERIFY && sha === head).sort((a, b) => b.run_number - a.run_number)[0]
+  const newest = runs.filter(({ path, head_sha: sha, head_branch: branch, head_repository: from }) => path.split('@')[0] === VERIFY && sha === head && branch === about.head.ref && from?.full_name === about.base.repo.full_name).sort((a, b) => b.run_number - a.run_number)[0]
   must(newest?.status === 'completed' && newest.conclusion === 'success', 'verify has not passed on this head')
-  must(searched && others.length === 0, others.length ? `pull request ${others.join(', ')} had the same head` : 'too many pull requests changed since to tell whether another had this head')
-  must(!reviews.some(({ state, user }) => state === 'CHANGES_REQUESTED' && user?.type === 'User'), 'a person asked for changes')
-  must(!reviews.some(({ commit_id: commit, user, body }) => commit === head && user?.type === 'Bot' && (body?.startsWith(STOPS) || body?.startsWith(APPROVES))), 'AI has reviewed this head already')
+  must(others.length === 0, `its branch had another pull request, ${others.join(', ')}`)
+  // Each person's last word. A comment is none, and GitHub lists reviews oldest first.
+  const words = new Map(reviews.filter(({ state, user }) => user?.type === 'User' && ['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'].includes(state)).map(({ state, user }) => [user.login, state]))
+  must(![...words.values()].includes('CHANGES_REQUESTED'), 'a person asked for changes')
+  must(!reviews.some(({ commit_id: commit, user, body }) => commit === head && user?.type === 'Bot' && (user.login === reviewer || body?.startsWith(STOPS) || body?.startsWith(APPROVES))), 'AI has reviewed this head already')
 
   const story = specs.length === 1 ? specs[0].path.slice(policy.specDirectory.length + 1, -'.md'.length) : null
   must(story !== null, `it changes ${specs.length} stories' specifications, not one`)
@@ -161,12 +164,13 @@ export function reasonsAgainst({ policy, pull, head, repository, about, files, d
   for (const { rule, why } of hitsOf({ policy, paths, lines })) against.push(`\`${rule}\`: ${why}`)
   must(lines <= policy.aiReviewMaxLines, `it changes ${lines} lines, more than the ${policy.aiReviewMaxLines} of \`aiReviewMaxLines\``)
   for (const path of paths) must(path.includes('/') && !/(^|\/)\./.test(path), `it changes ${path}, where a tool may keep its settings`)
-  for (const { filename, status, changes, patch } of files) {
+  for (const { filename, previous_filename: before, status, changes, patch } of files) {
     must(typeof patch === 'string' || (status === 'renamed' && changes === 0), `GitHub gives no text of ${filename}`)
     if (free(filename)) {
       const known = filename === policy.protectedTestsFile || filename === specs[0]?.path || (filename.startsWith('docs/decisions/') && filename.endsWith('.md'))
       must(known && status !== 'removed' && status !== 'renamed', `it changes ${filename}, which a person has to read`)
     }
+    for (const path of [filename, before]) must(!isProtected.includes(path), `it changes ${path}, a protected test`)
     if (filename === policy.protectedTestsFile) must(!/^-/m.test(patch ?? ''), `it removes a line of ${filename}`)
   }
   // A line of a file's text opens with a space, a sign or a backslash, so none of these can be one.
@@ -200,10 +204,10 @@ export const checksText = ({ story, files }) => `What the workflow knows of this
   agent made which commit.
 `
 
-function decide({ policy, repo, pull, head, bundle }) {
+function decide({ policy, repo, pull, head, bundle, reviewer }) {
   if (policy.aiReview !== 'on') return ['`aiReview` is not `on`']
   const found = read({ repo, policy, pull, head })
-  const against = reasonsAgainst({ policy, pull, head, repository: repo.slice('repos/'.length), ...found })
+  const against = reasonsAgainst({ policy, pull, head, repository: repo.slice('repos/'.length), reviewer, ...found })
   if (against.length || !bundle) return against
   return writeBundle({ repo, dir: bundle, story: found.specs[0].path.slice(policy.specDirectory.length + 1, -'.md'.length), found })
 }
@@ -266,10 +270,9 @@ export function reviewBody(verdict) {
   return `${stops ? STOPS : APPROVES}${parts.length ? `\n\n${parts.join('\n\n')}` : ''}`
 }
 
-function approve({ policy, repo, pull, head, verdict }) {
-  const token = process.env.AI_REVIEW_TOKEN
-  if (!token) throw new Error('AI_REVIEW_TOKEN is not set')
-  const against = decide({ policy, repo, pull, head })
+function approve({ policy, repo, pull, head, verdict, token, reviewer }) {
+  if (!token || !reviewer) throw new Error('AI_REVIEW_TOKEN or AI_REVIEWER is not set')
+  const against = decide({ policy, repo, pull, head, reviewer: `${reviewer}[bot]` })
   if (against.length) return `not approved, because the change no longer qualifies: ${against.join('; ')}`
   const stops = verdict.blocking.length + verdict.topics.length > 0
   const input = JSON.stringify({ commit_id: head, event: stops ? 'COMMENT' : 'APPROVE', body: reviewBody(verdict) })
@@ -309,7 +312,7 @@ function run(argv) {
   const repo = `repos/${process.env.GITHUB_REPOSITORY || `${policy.githubRepositoryOwner}/${policy.githubRepository}`}`
   if (command === 'approve') {
     const verdict = readVerdict(JSON.parse(Buffer.from(process.env.AI_REVIEW_VERDICT ?? '', 'base64').toString() || 'null'))
-    console.log(`ai-review: ${approve({ policy, repo, pull, head, verdict })}`)
+    console.log(`ai-review: ${approve({ policy, repo, pull, head, verdict, token: process.env.AI_REVIEW_TOKEN, reviewer: process.env.AI_REVIEWER })}`)
     return
   }
   const against = decide({ policy, repo, pull, head, bundle })
@@ -342,14 +345,64 @@ function selftest() {
     policy: { ...base },
     about: { number: 7, state: 'open', draft: false, labels: [{ name: 'risk:low' }], user: { login: 'agents[bot]' }, base: { ref: 'main', repo: { full_name: 'o/r' } }, head: { ref: 'agent/f-1.2-tags', sha: HEAD, repo: { full_name: 'o/r' } } },
     files: [file(SPEC), file(base.protectedTestsFile, 1), file('docs/decisions/0009-x.md'), file('app/src/tags.mjs', 40), file('app/src/tags.test.mjs', 60)],
-    runs: [{ path: `${VERIFY}@refs/pull/7/merge`, head_sha: HEAD, run_number: 9, status: 'completed', conclusion: 'success', created_at: '2026-12-28T10:00:00Z' }],
+    runs: [{ path: `${VERIFY}@refs/pull/7/merge`, head_sha: HEAD, run_number: 9, status: 'completed', conclusion: 'success', head_branch: 'agent/f-1.2-tags', head_repository: { full_name: 'o/r' } }],
     events: [{ event: 'labeled' }],
+    timeline: [{ event: 'committed' }],
+    listed: '# path story\ntests/old.mjs f-0.1\n',
     reviews: [{ id: 5, state: 'DISMISSED', commit_id: REVIEWED, user: { login: 'ana', type: 'User' }, body: 'Fine.' }],
-    pulls: [{ number: 7, head: { sha: HEAD }, updated_at: '2026-12-28T10:00:00Z' }, { number: 6, head: { sha: MOVED }, updated_at: '2026-12-27T10:00:00Z' }],
+    pulls: [{ number: 7 }],
     role: 'write',
     draftText: spec('Draft', 'low. One module.'),
     text: spec('Design approved 2026-12-28', 'low. One module.'),
   })
+
+  const NAMES = { REPO, MAIN, HEAD, MOVED, REVIEWED, SPEC, SPECS: base.specDirectory, LIST: base.protectedTestsFile }
+  /**
+   * A stand-in for GitHub over the state `s`. A question that does not name the commit, or leaves out the pages, is
+   * refused, as nothing else would show it. The stub `gh` holds this function's text, so it uses no name from outside.
+   */
+  function github(s, calls, args, { token = 'reads', input = '' }, { REPO, MAIN, HEAD, MOVED, REVIEWED, SPEC, SPECS, LIST }) {
+    const text = args.join(' ')
+    const path = args.find((arg) => arg.startsWith(`${REPO}/`)).slice(REPO.length + 1)
+    const method = args.includes('-X') ? args[args.indexOf('-X') + 1] : 'GET'
+    calls.push({ method, path, token, input: input && JSON.parse(input) })
+    const say = (value) => ({ status: 0, stdout: typeof value === 'string' ? value : JSON.stringify(value), stderr: '' })
+    const no = (why) => ({ status: 1, stdout: '', stderr: `gh: ${why}` })
+    if (s.down && path.includes(s.down)) return no('Server Error (HTTP 502)')
+    if (method === 'POST' && path === 'pulls/7/reviews') return say({ id: 77 })
+    if (method === 'PUT' && path === 'pulls/7/reviews/77/dismissals') return say({})
+    if (method !== 'GET') return no(`a write the script should not make: ${path}`)
+    if (text.includes('github.diff')) {
+      if (path === `compare/${MAIN}...${HEAD}`) return say(s.diff)
+      if (path === `commits/${HEAD}`) return say(s.commitDiff ?? 'diff of one commit\n')
+      return no(`a diff the script should not ask for: ${path}`)
+    }
+    if (text.includes('github.raw')) {
+      const missing = no('Not Found (HTTP 404)')
+      if (path === `contents/${SPEC}?ref=${HEAD}`) return say(s.text)
+      if (path === `contents/${SPEC}?ref=${REVIEWED}`) return s.draftText ? say(s.draftText) : missing
+      if (path === `contents/${LIST}?ref=${MAIN}`) return s.listed ? say(s.listed) : missing
+      if (path.startsWith(`contents/${SPECS}/`) && path.endsWith(`?ref=${HEAD}`)) return say(s.otherText ?? s.text)
+      return no(`a file the script should not ask for: ${path}`)
+    }
+    if (args.includes('--paginate') && args.includes('--slurp')) {
+      const pages = (list) => say([list.slice(0, 1), list.slice(1)])
+      if (path === `actions/workflows/verify.yml/runs?head_sha=${HEAD}&event=pull_request&per_page=100`) return say([{ workflow_runs: s.runs.slice(0, 1) }, { workflow_runs: s.runs.slice(1) }])
+      if (path === 'issues/7/events?per_page=100') return pages(s.events)
+      if (path === 'issues/7/timeline?per_page=100') return pages(s.timeline)
+      if (path === 'pulls/7/reviews?per_page=100') return pages(s.reviews)
+      if (path === `pulls?state=all&head=o%3A${encodeURIComponent(s.about.head.ref)}&per_page=100`) return pages(s.pulls)
+      return no(`a list the script should not ask for: ${path}`)
+    }
+    if (path === 'git/ref/heads/main') return say({ object: { sha: MAIN } })
+    if (path === `compare/${MAIN}...${HEAD}?per_page=100`) return say({ files: s.files, commits: s.commits ?? [{ sha: HEAD, commit: { message: 'One' } }], total_commits: 1 })
+    if (path === 'collaborators/ana/permission') return s.role ? say({ permission: s.role }) : no('Not Found (HTTP 404)')
+    if (path !== 'pulls/7') return no(`a question the script should not ask: ${path}`)
+    const again = calls.filter((call) => call.path === path).length > 1
+    if (again && s.moves === 'head') return say({ ...s.about, head: { ...s.about.head, sha: MOVED } })
+    if (again && s.moves === 'base') return say({ ...s.about, base: { ...s.about.base, ref: 'x' } })
+    return say(s.about)
+  }
 
   const scratch = mkdtempSync(join(tmpdir(), 'ai-review-'))
   try {
@@ -367,35 +420,15 @@ function selftest() {
       chmodSync(join(bin, name), 0o755)
     }
     script('gh', `import { appendFileSync, readFileSync, writeSync } from 'node:fs'
-const s = JSON.parse(readFileSync(${JSON.stringify(state)}, 'utf8'))
-const args = process.argv.slice(2), text = args.join(' '), path = args.find((arg) => arg.startsWith('${REPO}/')).slice(${REPO.length + 1})
-const method = args.includes('-X') ? args[args.indexOf('-X') + 1] : 'GET'
-const input = args.includes('--input') ? readFileSync(0, 'utf8') : ''
-appendFileSync(${JSON.stringify(log)}, JSON.stringify({ method, path, token: process.env.GH_TOKEN, input: input && JSON.parse(input) }) + '\\n')
+${github}
+const args = process.argv.slice(3)
+const calls = readFileSync(${JSON.stringify(log)}, 'utf8').split('\\n').filter(Boolean).map((line) => JSON.parse(line))
+const r = github(JSON.parse(readFileSync(${JSON.stringify(state)}, 'utf8')), calls, args, { token: process.env.GH_TOKEN, input: args.includes('--input') ? readFileSync(0, 'utf8') : '' }, ${JSON.stringify(NAMES)})
+appendFileSync(${JSON.stringify(log)}, JSON.stringify(calls.at(-1)) + '\\n')
 // Written whole before the exit: \`process.exit\` cuts off what a pipe has not taken yet.
-const say = (value) => { const bytes = Buffer.from(typeof value === 'string' ? value : JSON.stringify(value)); for (let at = 0; at < bytes.length;) at += writeSync(1, bytes, at); process.exit(0) }
-const no = (why) => { console.error('gh: ' + why); process.exit(1) }
-if (s.down && path.includes(s.down)) no('Server Error (HTTP 502)')
-if (method === 'POST') path === 'pulls/7/reviews' ? say({ id: 77 }) : no('a write the script should not make: ' + path)
-if (method === 'PUT') path === 'pulls/7/reviews/77/dismissals' ? say({}) : no('a write the script should not make: ' + path)
-// A question that does not name the commit, or leaves out the pages, is refused, as nothing else would show it.
-const diff = text.includes('github.diff'), raw = text.includes('github.raw'), all = args.includes('--paginate') && args.includes('--slurp')
-const compare = 'compare/${MAIN}...${HEAD}'
-if (path === 'git/ref/heads/main') say({ object: { sha: '${MAIN}' } })
-if (path === compare && diff) say(s.diff)
-if (path === compare + '?per_page=100' && !diff) say({ files: s.files, commits: s.commits ?? [{ sha: '${HEAD}', commit: { message: 'One' } }], total_commits: 1 })
-if (path === 'commits/${HEAD}' && diff) say(s.commitDiff ?? 'diff of one commit\\n')
-if (path === 'actions/workflows/verify.yml/runs?head_sha=${HEAD}&event=pull_request&per_page=100' && all) say([{ workflow_runs: s.runs.slice(0, 1) }, { workflow_runs: s.runs.slice(1) }])
-if (path === 'issues/7/timeline?per_page=100' && all) say([s.events.slice(0, 1), s.events.slice(1)])
-if (path === 'pulls/7/reviews?per_page=100' && all) say([s.reviews.slice(0, 1), s.reviews.slice(1)])
-if (path.startsWith('pulls?state=all&sort=updated&direction=desc&per_page=100&page=')) { const page = Number(path.split('=').at(-1)); say(s.pulls.slice((page - 1) * 100, page * 100)) }
-if (path === 'collaborators/ana/permission') s.role ? say({ permission: s.role }) : no('Not Found (HTTP 404)')
-if (raw && path === 'contents/${SPEC}?ref=${HEAD}') say(s.text)
-if (raw && path === 'contents/${SPEC}?ref=${REVIEWED}') s.draftText ? say(s.draftText) : no('Not Found (HTTP 404)')
-if (raw && path.startsWith('contents/${base.specDirectory}/') && path.endsWith('?ref=${HEAD}')) say(s.otherText ?? s.text)
-if (path !== 'pulls/7') no('a question the script should not ask: ' + path)
-const reads = readFileSync(${JSON.stringify(log)}, 'utf8').split('\\n').filter((line) => line.includes('"path":"pulls/7"')).length
-say(s.moves && reads > 1 ? { ...s.about, ...(s.moves === 'head' ? { head: { ...s.about.head, sha: '${MOVED}' } } : { base: { ...s.about.base, ref: 'x' } }) } : s.about)
+const bytes = Buffer.from(r.stdout || r.stderr)
+for (let at = 0; at < bytes.length;) at += writeSync(r.status ? 2 : 1, bytes, at)
+process.exit(r.status)
 `)
     script('claude', `import { readFileSync } from 'node:fs'
 const s = JSON.parse(readFileSync(${JSON.stringify(state)}, 'utf8'))
@@ -412,6 +445,21 @@ process.exit(s.exit ?? 0)
       const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), ...args], { encoding: 'utf8', env: { PATH: `${bin}${delimiter}${process.env.PATH}`, HOME: scratch, AI_REVIEW_ROOT: root, GITHUB_REPOSITORY: 'o/r', GITHUB_OUTPUT: out, GH_TOKEN: 'reads', ANTHROPIC_API_KEY: '', CLAUDE_CODE_OAUTH_TOKEN: 'plan', ...env } })
       return { ...r, output: readFileSync(out, 'utf8'), calls: readFileSync(log, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line)), all: `status=${r.status} ${r.stdout}${r.stderr}` }
     }
+    /** The same questions with no process started: `cli` shows that the commands reach these functions. */
+    const near = (command, { policy, ...rest }, more = {}) => {
+      const s = JSON.parse(JSON.stringify({ diff: plain(rest.files), ...rest }))
+      const calls = []
+      const before = ask
+      ask = (args, given) => github(s, calls, args, given, NAMES)
+      try {
+        const answer = command({ policy, repo: REPO, pull: '7', head: HEAD, ...more })
+        return { answer, calls, all: JSON.stringify(answer) }
+      } catch (error) {
+        return { answer: null, calls, all: error.message }
+      } finally {
+        ask = before
+      }
+    }
     const DECIDE = ['decide', '--pull', '7', '--head', HEAD]
     const changed = (change) => { const g = good(); change(g); return g }
 
@@ -420,6 +468,16 @@ process.exit(s.exit ?? 0)
     const yes = cli(good(), [...DECIDE, '--bundle', bundle])
     check('control: a confirmed low-risk story that hits no rule', yes.status === 0 && yes.output === 'go=true\n', yes.all)
     check('its bundle holds the change, its commits and what the checks said', ['change.patch', 'commits.patch', 'checks.md'].every((name) => existsSync(join(bundle, name))) && readFileSync(join(bundle, 'checks.md'), 'utf8').includes('`f-1.2`'))
+    for (const [label, change] of [
+      ['a design that was sent back once and then approved', (g) => { g.reviews.unshift({ ...g.reviews[0], id: 4, state: 'CHANGES_REQUESTED' }) }],
+      ['a project with no list of protected tests yet', (g) => { g.listed = '' }],
+      ['a comment of a person after the approval', (g) => { g.reviews.push({ ...g.reviews[0], id: 6, state: 'COMMENTED' }) }],
+    ]) {
+      const r = near(decide, changed(change))
+      check(`allowed: ${label}`, r.answer?.length === 0, r.all)
+    }
+    const refusal = cli(changed((g) => { g.about.draft = true }), DECIDE)
+    check('a refusal says so and why', refusal.status === 0 && refusal.output === 'go=false\n' && refusal.stdout.includes('is a draft'), refusal.all)
     for (const [label, change, reason] of [
       ['a draft', (g) => { g.about.draft = true }, 'is a draft'],
       ['a closed one', (g) => { g.about.state = 'closed' }, 'is not open'],
@@ -435,10 +493,17 @@ process.exit(s.exit ?? 0)
       ['no verify', (g) => { g.runs = [] }, 'has not passed'],
       ['another workflow under the name', (g) => { g.runs[0].path = '.github/workflows/other.yml' }, 'has not passed'],
       ['a verify that passed before one that failed', (g) => { g.runs.push({ ...g.runs[0], run_number: 10, conclusion: 'failure' }) }, 'has not passed'],
-      ['another pull request with this head, closed since', (g) => { g.pulls.push({ number: 8, head: { sha: HEAD }, updated_at: '2026-12-28T10:00:00Z' }) }, 'pull request 8 had the same head'],
-      ['another one on a later page', (g) => { g.pulls = [...Array.from({ length: 120 }, (_, n) => ({ number: 100 + n, head: { sha: MOVED }, updated_at: '2026-12-28T11:00:00Z' })), { number: 8, head: { sha: HEAD }, updated_at: '2026-12-28T10:00:00Z' }] }, 'pull request 8 had the same head'],
-      ['more pull requests than it looks through', (g) => { g.pulls = Array.from({ length: 1001 }, (_, n) => ({ number: 100 + n, head: { sha: MOVED }, updated_at: '2026-12-28T11:00:00Z' })) }, 'too many pull requests'],
+      ['a verify run of another branch at the same commit', (g) => { g.runs[0].head_branch = 'agent/other' }, 'has not passed'],
+      ['a verify run of a fork with the same branch name', (g) => { g.runs[0].head_repository.full_name = 'x/r' }, 'has not passed'],
+      ['a verify run of an earlier commit', (g) => { g.runs[0].head_sha = MOVED }, 'has not passed'],
+      ['another pull request of the same branch', (g) => { g.pulls.push({ number: 8 }) }, 'had another pull request, 8'],
+      ['a base GitHub changed itself', (g) => { g.events.push({ event: 'automatic_base_change_succeeded' }) }, 'its base was changed'],
+      ['a changed base that only the timeline holds', (g) => { g.timeline.push({ event: 'base_ref_changed' }) }, 'its base was changed'],
+      ['a changed test that main protects', (g) => { g.files.push(file('tests/old.mjs', 1)) }, 'tests/old.mjs, a protected test'],
+      ['a protected test moved away', (g) => { g.files.push(file('tests/new.mjs', 1, { status: 'renamed', previous_filename: 'tests/old.mjs' })) }, 'tests/old.mjs, a protected test'],
+      ['settings of mise under a plain name', (g) => { g.files.push(file('mise/config.toml', 1)) }, '`mise/`'],
       ['changes a person asked for', (g) => { g.reviews.push({ id: 6, state: 'CHANGES_REQUESTED', commit_id: HEAD, user: { login: 'ana', type: 'User' } }) }, 'a person asked for changes'],
+      ['changes a person asked for and then commented on', (g) => { for (const [id, state] of [[6, 'CHANGES_REQUESTED'], [8, 'COMMENTED']]) g.reviews.push({ id, state, commit_id: HEAD, user: { login: 'ana', type: 'User' } }) }, 'a person asked for changes'],
       ['a head AI did not approve before', (g) => { g.reviews.push({ id: 6, state: 'COMMENTED', commit_id: HEAD, user: { login: 'reviewer[bot]', type: 'Bot' }, body: `${STOPS}\n\nmore` }) }, 'reviewed this head already'],
       ['an approval cited from another pull request', (g) => { g.text = spec('Design approved 2026-12-28', 'low. One module.', 3) }, 'cites no review of this pull request'],
       ['an approval no review stands behind', (g) => { g.reviews = [] }, 'cites no review of this pull request'],
@@ -475,11 +540,11 @@ process.exit(s.exit ?? 0)
       ['a decision record removed', (g) => { g.files[2].status = 'removed' }, 'it changes docs/decisions/0009-x.md'],
       ['a protection lifted', (g) => { g.files[1].patch = '@@ -1,2 +1 @@\n-tests/a.mjs f-1.1\n tests/b.mjs f-1.1' }, 'it removes a line'],
     ]) {
-      const r = cli(changed(change), DECIDE)
-      check(`refused: ${label}`, r.status === 0 && r.output === 'go=false\n' && r.stdout.includes(reason), r.all)
+      const r = near(decide, changed(change))
+      check(`refused: ${label}`, r.answer?.some((why) => why.includes(reason)), r.all)
     }
-    const long = cli(changed((g) => { g.commitDiff = 'a\n'.repeat(120_000) }), [...DECIDE, '--bundle', join(scratch, 'long')])
-    check('refused: commits too long to read', long.output === 'go=false\n' && !existsSync(join(scratch, 'long')), long.all)
+    const long = near(decide, changed((g) => { g.commitDiff = 'a\n'.repeat(120_000) }), { bundle: join(scratch, 'long') })
+    check('refused: commits too long to read', long.answer?.length === 1 && !existsSync(join(scratch, 'long')), long.all)
     const off = cli(changed((g) => { g.policy.aiReview = 'off' }), DECIDE)
     check('with the switch off, it asks GitHub nothing', off.status === 0 && off.output === 'go=false\n' && off.calls.length === 0, off.all)
     for (const [label, given] of [['a GitHub that does not answer', changed((g) => { g.down = 'timeline' })], ['a switch that is neither word', changed((g) => { g.policy.aiReview = 'yes' })], ['no limit', changed((g) => { delete g.policy.aiReviewMaxLines })]]) {
@@ -505,26 +570,29 @@ process.exit(s.exit ?? 0)
 
     console.log('ai-review: the approval')
     const APPROVE = ['approve', '--pull', '7', '--head', HEAD]
-    const secret = (verdict) => ({ AI_REVIEW_TOKEN: 'app', AI_REVIEW_VERDICT: Buffer.from(JSON.stringify(verdict)).toString('base64') })
+    const secret = (verdict) => ({ AI_REVIEW_TOKEN: 'app', AI_REVIEWER: 'reviewer', AI_REVIEW_VERDICT: Buffer.from(JSON.stringify(verdict)).toString('base64') })
+    const app = (verdict) => ({ verdict, token: 'app', reviewer: 'reviewer' })
     const writes = (r) => r.calls.filter(({ method }) => method !== 'GET')
     const ok = cli(good(), APPROVE, secret(clean))
     check('no gap approves the reviewed commit, as the App', ok.status === 0 && writes(ok).length === 1 && writes(ok)[0].input.event === 'APPROVE' && writes(ok)[0].input.commit_id === HEAD && writes(ok)[0].token === 'app', ok.all)
     check('every read uses the token that only reads', ok.calls.filter(({ method }) => method === 'GET').every(({ token }) => token === 'reads'))
     for (const [label, verdict] of [['a blocking gap', { ...clean, blocking: [{ file: 'a', what: 'ask @ana <!-- x' }] }], ['a high-risk topic', { ...clean, topics: [{ topic: 'money', file: 'a', why: 'b' }] }]]) {
-      const r = cli(good(), APPROVE, secret(verdict))
-      check(`${label} gives a comment and no approval`, r.status === 0 && writes(r).length === 1 && writes(r)[0].input.event === 'COMMENT', r.all)
+      const r = near(approve, good(), app(verdict))
+      check(`${label} gives a comment and no approval`, r.answer?.startsWith('not approved') && writes(r).length === 1 && writes(r)[0].input.event === 'COMMENT', r.all)
       if (verdict.blocking.length) check('its text names nobody and hides nothing', !/@ana|<!--/.test(writes(r)[0].input.body), writes(r)[0].input.body)
     }
-    const late = cli(changed((g) => { g.about.labels = [{ name: 'risk:high' }] }), APPROVE, secret(clean))
-    check('a change that stopped qualifying since is not approved', late.status === 0 && writes(late).length === 0, late.all)
+    const edited = near(approve, changed((g) => { g.reviews.push({ id: 6, state: 'COMMENTED', commit_id: HEAD, user: { login: 'reviewer[bot]', type: 'Bot' }, body: 'Edited since.' }) }), app(clean))
+    check('a review of this head whose text was changed since still counts', edited.answer?.includes('reviewed this head already') && writes(edited).length === 0, edited.all)
+    const late = near(approve, changed((g) => { g.about.labels = [{ name: 'risk:high' }] }), app(clean))
+    check('a change that stopped qualifying since is not approved', late.answer?.startsWith('not approved') && writes(late).length === 0, late.all)
     for (const moves of ['head', 'base']) {
       // The first read is `decide`'s, so the change lands between it and the approval.
-      const raced = cli(changed((g) => { g.moves = moves }), APPROVE, secret(clean))
-      check(`an approval that a change of the ${moves} overtook is taken back`, raced.status === 0 && writes(raced).map(({ method }) => method).join() === 'POST,PUT' && raced.stdout.includes('taken back'), raced.all)
+      const raced = near(approve, changed((g) => { g.moves = moves }), app(clean))
+      check(`an approval that a change of the ${moves} overtook is taken back`, writes(raced).map(({ method }) => method).join() === 'POST,PUT' && raced.answer?.includes('taken back'), raced.all)
     }
     const many = reviewBody({ ...clean, blocking: Array.from({ length: 200 }, () => ({ file: 'a', what: 'b'.repeat(5000) })) })
     check('a long verdict still fits a comment', many.length < 65_000 && many.includes('and 190 more'), String(many.length))
-    for (const [label, env] of [['no verdict', { AI_REVIEW_TOKEN: 'app' }], ['no token', { ...secret(clean), AI_REVIEW_TOKEN: '' }]]) {
+    for (const [label, env] of [['no verdict', { AI_REVIEW_TOKEN: 'app' }], ['no token', { ...secret(clean), AI_REVIEW_TOKEN: '' }], ['no name of the reviewer', { ...secret(clean), AI_REVIEWER: '' }]]) {
       const r = cli(good(), APPROVE, env)
       check(`${label} approves nothing`, r.status === 2 && writes(r).length === 0, r.all)
     }

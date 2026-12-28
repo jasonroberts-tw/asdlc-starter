@@ -260,7 +260,9 @@ function aiReview(root) {
     else if (branches.length !== 1 || branches[0] !== TRUNK) wrong.push(`the environment \`${environment}\` ${branches.length ? `allows ${branches.join(', ')}` : `does not name \`${TRUNK}\` as its one branch`}`)
   }
   for (const [endpoint, whose] of [['secrets', 'the repository'], ['organization-secrets', 'the organization']]) {
-    const secrets = list(api(`repos/${repo}/actions/${endpoint}?per_page=100`), 'secrets')
+    const answer = api(`repos/${repo}/actions/${endpoint}?per_page=100`)
+    // GitHub answers 422 where a person owns the repository, so there is no organization.
+    const secrets = endpoint !== 'secrets' && answer.out.includes('(HTTP 422)') ? [] : list(answer, 'secrets')
     if (secrets === null) unread.push(`the names of ${whose}'s secrets`)
     else for (const { name } of secrets) if (['AI_REVIEWER_APP_KEY', 'ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN'].includes(name)) wrong.push(`\`${name}\` is a secret of ${whose}, which every branch's workflow can read`)
   }
@@ -573,6 +575,8 @@ async function selftest() {
   test('control: with AI review on and both environments held to the trunk, it gets its ok line, and with it off none', () => {
     const on = fixture(aiOn)()
     assert.deepEqual(lines(on), [])
+    const owned = fixture((f) => { aiOn(f); f.env.STUB_GH_ORG_SECRETS = 'gh: Unprocessable Entity (HTTP 422)' })()
+    assert.deepEqual(lines(owned), [])
     assert.match(on.stdout, /ok +github: only `main` can use what AI review signs in with, and its approval ends with the next push$/m)
     assert.doesNotMatch(fixture()().stdout, /AI review/)
   })
@@ -673,6 +677,7 @@ async function selftest() {
     ['a tag named as the trunk in an AI review environment', (f) => { aiOn(f); f.env.STUB_GH_AI_REVIEW = '{"branch_policies":[{"name":"main","type":"tag"}]}' }, /fail github: .* -- the environment `ai-review` allows the tag main; fix: /],
     ['the model credential as a secret of the organization', (f) => { aiOn(f); f.env.STUB_GH_ORG_SECRETS = '{"secrets":[{"name":"ANTHROPIC_API_KEY"}]}' }, /fail github: .* -- `ANTHROPIC_API_KEY` is a secret of the organization/],
     ['AI review, and a ruleset that keeps an approval after a push', (f) => { aiOn(f); f.env.STUB_GH_RULES = JSON.stringify([CHECK, { type: 'pull_request', parameters: { required_approving_review_count: 1, dismiss_stale_reviews_on_push: false } }]) }, /fail github: .* -- no rule of `main` dismisses an approval on a push/],
+    ['the organization\'s secrets it cannot read', (f) => { aiOn(f); f.env.STUB_GH_ORG_SECRETS = 'gh: Forbidden (HTTP 403)' }, /warn github: .* -- could not read the names of the organization's secrets; fix: /, 0],
     ['an AI review environment it cannot read', (f) => { aiOn(f); f.env.STUB_GH_AI_REVIEW = 'gh: Not Found (HTTP 404)' }, /warn github: .* -- could not read the branches of the environment `ai-review`; fix: /, 0],
     ['Dependabot security updates off', ({ env }) => { env.STUB_GH_DEPENDABOT = '{"enabled":false,"paused":false}' }, /warn github: Dependabot security updates are on -- GitHub says they are off, .*; fix: `gh api -X PUT repos\/example-owner\/example-repo\/vulnerability-alerts`, then `gh api -X PUT repos\/example-owner\/example-repo\/automated-security-fixes`/, 0],
     ['Dependabot security updates paused', ({ env }) => { env.STUB_GH_DEPENDABOT = '{"enabled":true,"paused":true}' }, /warn github: Dependabot security updates are on -- GitHub has paused them/, 0],

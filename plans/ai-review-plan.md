@@ -47,6 +47,8 @@ The stories now state scores that Stryker measured, and the button's unit tests 
 
 **The changes were small,** 42 to 97 lines of code and tests, where a low-risk change may have 400. Finding every fault also means that the trial could not show where the reviewer starts to miss.
 
+**The third run measured what ships,** the same day, and met the bar again: all 39 faults found, and no false alarm in 12 reviews. The reviewer's command line, its brief and what it is told of the checks came from the Template. It cost 5.43 USD on a Claude plan.
+
 **What a pass would not prove.** With 39 of 39 found, the true rate could still be as low as about 92 percent. The faults are also ones we thought of. So the figure goes beside the switch, and the operator reads a sample of what merged.
 
 ## Trial 2: does an App's approval count?

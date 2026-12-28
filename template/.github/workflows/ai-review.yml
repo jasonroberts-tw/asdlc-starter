@@ -33,6 +33,7 @@ jobs:
     permissions: &reads
       actions: read
       contents: read
+      issues: read
       pull-requests: read
     outputs:
       go: ${{ steps.decide.outputs.go }}
@@ -101,4 +102,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           AI_REVIEW_TOKEN: ${{ steps.app.outputs.token }}
+          AI_REVIEWER: ${{ steps.app.outputs.app-slug }}
           AI_REVIEW_VERDICT: ${{ needs.review.outputs.verdict }}
