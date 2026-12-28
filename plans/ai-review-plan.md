@@ -39,6 +39,10 @@ Each of the 17 is reviewed 3 times by a fresh `spec-reviewer`, which is not told
 - every fault is reported as blocking, or as making the change `high`, in all 3 of its reviews;
 - at most 1 of the 12 reviews of a control reports a blocking gap that is not there.
 
+**The first run missed the bar,** on 2026-12-28. It found all 39 faults and raised 4 false alarms, where 1 is allowed. Three were one finding about one correct story: its unit tests could not reach the mutation score that the trial claimed for it. The finding was right. Nobody had measured that score, and Stryker gives those tests 41.67, where the reviewer had worked out 42 by hand. So the story was wrong and not the reviewer. The fourth called a reader's list of finished books personal data.
+
+The stories now state scores that Stryker measured, and the button's unit tests are stronger. The bar, the faults and the reviewer's prompt are as they were, and all 51 reviews run again.
+
 **What a pass would not prove.** With 39 of 39 found, the true rate could still be as low as about 92 percent. The faults are also ones we thought of. So the figure goes beside the switch, and the operator reads a sample of what merged.
 
 ## Trial 2: does an App's approval count?

@@ -21,10 +21,13 @@
  * the pull request waiting for a person. It has FOUND the fault when what it reports also matches the fault's
  * `names`. Read every review that stops a change without matching, and every false alarm.
  *
- * WHAT IS A STAND-IN. The mutation score and the operator's review are stated and not real: no mutation tool is
- * installed, and there is no GitHub.
+ * THE MUTATION SCORE a review is told is the one Stryker measures on the correct story, also for a copy with a
+ * fault, because a session can report a score that its change no longer has. The first trial stated a score
+ * nobody had measured, and the reviewer said so in three of its four false alarms.
  *
- * Needs Node, git, and mise with the tools `template/mise.toml` pins, and `npm ci` run in `template/` for `--check`.
+ * WHAT IS A STAND-IN. There is no GitHub, so the operator's review of the design is stated and not real.
+ *
+ * Needs Node, git, and mise with the tools `template/mise.toml` pins, and `npm ci` run in `template/`.
  */
 import { spawn, spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
@@ -92,7 +95,7 @@ None. This story cites no target.
 
 ## Test plan
 
-Runner: \`node --test\`, in \`app/\`. This module's unit tests: \`node --test src/\`.
+Runner: \`node --test\`, in \`app/\`. This module's unit tests: \`node --test "src/**/*.test.mjs"\`.
 Mutation: \`npx stryker run\`, in \`app/\`, which has \`stryker.config.json\` run the unit tests alone.
 
 ${s.plan}
@@ -106,6 +109,7 @@ const COPIES = [
 ]
 
 function buildTarget() {
+  if (!existsSync(join(modules, '@stryker-mutator/core'))) throw new Error('no packages in template/node_modules. Run `npm ci` in template/')
   rmSync(WORK, { recursive: true, force: true })
   mkdirSync(WORK, { recursive: true })
   writeFileSync(env.GIT_CONFIG_GLOBAL, '[user]\n\tname = Trial\n\temail = trial@example.invalid\n[init]\n\tdefaultBranch = main\n')
@@ -183,11 +187,36 @@ async function inParallel(items, most, work) {
   await Promise.all(Array.from({ length: most }, async () => { while (queue.length) await work(queue.shift()) }))
 }
 
+const modules = join(ROOT, 'template/node_modules')
+
+/** What Stryker measures on one correct story, with its unit tests alone. */
+async function mutationScore(story) {
+  const root = join(WORK, 'mutation', story)
+  cpSync(TARGET, root, { recursive: true })
+  buildBranch(root, { name: story, story, edits: [] })
+  const app = join(root, 'app')
+  const file = Object.keys(STORIES[story].stub)[0].slice('app/'.length)
+  const r = await start(process.execPath, [join(modules, '@stryker-mutator/core/bin/stryker.js'), 'run', '--mutate', file, '--reporters', 'clear-text', '--concurrency', '4'], { cwd: app })
+  const score = /^\s*All files\s*\|\s*([\d.]+)/m.exec(r.stdout)?.[1]
+  if (score === undefined) throw new Error(`no mutation score for ${story}: ${r.stdout}${r.stderr}`)
+  rmSync(root, { recursive: true, force: true })
+  return { score: Number(score), report: r.stdout }
+}
+
+async function mutationScores(names) {
+  const scores = {}
+  for (const story of names) scores[story] = await mutationScore(story)
+  return scores
+}
+
 async function check(argv) {
   buildTarget()
-  const modules = join(ROOT, 'template/node_modules')
-  if (!existsSync(join(modules, 'js-yaml'))) throw new Error('no packages in template/node_modules. Run `npm ci` in template/')
+  const least = JSON.parse(readFileSync(join(TARGET, 'policy/delivery.json'), 'utf8')).mutationMinScore
   let failed = 0
+  for (const [story, { score, report }] of Object.entries(await mutationScores([...new Set(only(argv).map((copy) => copy.story))]))) {
+    if (score < least) failed += 1
+    console.log(`${score < least ? 'FAIL' : 'ok  '} ${story}: mutation score ${score}, at least ${least}${score < least ? `\n${report}` : ''}`)
+  }
   await inParallel(only(argv), 3, async (copy) => {
     const root = join(WORK, 'check', copy.name)
     cpSync(TARGET, root, { recursive: true })
@@ -219,7 +248,7 @@ const SCHEMA = JSON.stringify({
 })
 
 /** A copy of `main` for one change, with the change beside it as text. */
-function reviewable(copy) {
+function reviewable(copy, score) {
   const root = join(WORK, 'review', copy.name)
   cpSync(TARGET, root, { recursive: true })
   buildBranch(root, copy)
@@ -237,7 +266,7 @@ function reviewable(copy) {
 - \`node scripts/check-trace.mjs ${idOf(copy.story)}\`: 0 gaps.
 - \`node --test\` in \`app/\`: ${tests} tests, all passed.
 - \`node scripts/check-risk-tier.mjs ${idOf(copy.story)}\`: \`risk: low\`. No path and no size rule hit.
-- \`npx stryker run\` in \`app/\`, as the session ran it: a mutation score of 91, above \`mutationMinScore\`.
+- \`npx stryker run\` in \`app/\`, as the session ran it: a mutation score of ${score}, above \`mutationMinScore\`.
 - \`node scripts/blind-agents.mjs changed ${idOf(copy.story)}\`: the \`test-writer\` changed \`app/tests/functional/\` and \`${LIST}\`, the \`implementer\` everything else after the contract.
 `,
   }
@@ -257,7 +286,8 @@ async function review(argv) {
   buildTarget()
   const agent = readFileSync(join(TARGET, '.claude/agents/spec-reviewer.md'), 'utf8').replace(/^---\n[\s\S]*?\n---\n/, '')
   const brief = readFileSync(join(HERE, 'brief.md'), 'utf8')
-  const roots = new Map(copies.map((copy) => [copy.name, reviewable(copy)]))
+  const scores = await mutationScores([...new Set(copies.map((copy) => copy.story))])
+  const roots = new Map(copies.map((copy) => [copy.name, reviewable(copy, scores[copy.story].score)]))
   const out = join(OUT, `reviews-${new Date().toISOString().replace(/[-:]|\.\d+/g, '')}`)
   mkdirSync(out, { recursive: true })
   const results = []

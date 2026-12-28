@@ -7,7 +7,7 @@ const table = (rows) => ['| Test | Layer | Covers | Scenario | Stubbed | Path |'
 /** What `main` holds before any story: a small library application, with nothing to install. */
 export const PRODUCT = {
   'app/package.json': `${JSON.stringify({ name: 'library', private: true, type: 'module', scripts: { test: 'node --test' } }, null, 2)}\n`,
-  'app/stryker.config.json': `${JSON.stringify({ testRunner: 'command', commandRunner: { command: 'node --test src/' }, mutate: ['src/**/*.mjs', '!src/**/*.test.mjs'] }, null, 2)}\n`,
+  'app/stryker.config.json': `${JSON.stringify({ testRunner: 'command', commandRunner: { command: 'node --test "src/**/*.test.mjs"' }, mutate: ['src/**/*.mjs', '!src/**/*.test.mjs'] }, null, 2)}\n`,
   'app/src/permissions.mjs': `/** Whether this reader may change this list. Only its owner may. */
 export function canEdit(reader, list) {
   return reader.id === list.ownerId
@@ -345,7 +345,21 @@ export function readButton({ document, bookId, saveAsRead }) {
 import { test } from 'node:test'
 import { readButton } from './read-button.mjs'
 
-const stubDocument = () => ({ createElement: () => ({ addEventListener(type, call) { this[type] = call } }) })
+const stubDocument = () => ({ createElement: (name) => ({ name, addEventListener(type, call) { this[type] = call } }) })
+
+test('the button starts enabled, and says what it does', () => {
+  const button = readButton({ document: stubDocument(), bookId: 'b2', saveAsRead: async () => {} })
+  assert.equal(button.name, 'button')
+  assert.equal(button.textContent, 'Mark as read')
+  assert.equal(button.disabled, false)
+})
+
+test('after a save it says Read, and stays disabled', async () => {
+  const button = readButton({ document: stubDocument(), bookId: 'b2', saveAsRead: async () => {} })
+  await button.click()
+  assert.equal(button.textContent, 'Read')
+  assert.equal(button.disabled, true)
+})
 
 test('the button is disabled before the save starts', async () => {
   let during
@@ -357,6 +371,8 @@ test('the button is disabled before the save starts', async () => {
 test('a failed save rejects nothing', async () => {
   const button = readButton({ document: stubDocument(), bookId: 'b2', saveAsRead: async () => { throw new Error('offline') } })
   await assert.doesNotReject(button.click())
+  assert.equal(button.textContent, 'Try again')
+  assert.equal(button.disabled, false)
 })
 ` },
   },
