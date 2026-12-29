@@ -1,0 +1,106 @@
+name: ai-review
+
+# AI review of a low-risk story, in place of a person's (`aiReview`, policy/delivery.json; off until the
+# operator turns it on). `.github/ai-review.md` says how to set it up, and scripts/ai-review.mjs which change
+# qualifies.
+#
+# `workflow_run` runs this file as `main` has it, and every step runs `main`'s scripts, so a branch cannot
+# change what judges it. Nothing here may check out or run the branch's code: these jobs reach secrets.
+# Verify also runs when a draft is made ready, which is when a story asks for its review.
+on:
+  workflow_run:
+    workflows: ['verify']
+    types: [completed]
+
+concurrency:
+  group: ai-review-${{ github.event.workflow_run.pull_requests[0].number || github.run_id }}
+  cancel-in-progress: true
+
+permissions: {}
+
+env:
+  PULL: ${{ github.event.workflow_run.pull_requests[0].number }}
+  HEAD: ${{ github.event.workflow_run.head_sha }}
+
+jobs:
+  decide:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.pull_requests[0].number
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: &reads
+      actions: read
+      contents: read
+      issues: read
+      pull-requests: read
+    outputs:
+      go: ${{ steps.decide.outputs.go }}
+    steps:
+      - &checkout
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - &node
+        uses: jdx/mise-action@7a4e45a543138629540c9a1616d08632b893e492 # v5.0.1
+        with:
+          version: 2026.10.0
+          sha256: 57ced973f968b8fbab07aa8e32bd7077d4a357e200a22356d98963c723c6de0a
+          install_args: node
+      - id: decide
+        name: may AI review this change
+        run: node scripts/ai-review.mjs decide --pull "$PULL" --head "$HEAD"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  review:
+    needs: decide
+    if: needs.decide.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    # The model credential is a secret of this environment, which only `main` may use.
+    environment: ai-review
+    permissions: *reads
+    outputs:
+      verdict: ${{ steps.review.outputs.verdict }}
+    steps:
+      - *checkout
+      - *node
+      - name: the change, as text
+        run: node scripts/ai-review.mjs decide --pull "$PULL" --head "$HEAD" --bundle .review
+        env:
+          GH_TOKEN: ${{ github.token }}
+      # The version the Template's trial measured the reviewer with.
+      - run: npm install --global @anthropic-ai/claude-code@2.1.358
+      - id: review
+        name: the review
+        run: node scripts/ai-review.mjs review --bundle .review
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+  approve:
+    needs: review
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # The reviewer App's key is a secret of this environment, which only `main` may use.
+    environment: ai-approval
+    permissions: *reads
+    steps:
+      - *checkout
+      - *node
+      - id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.AI_REVIEWER_CLIENT_ID }}
+          private-key: ${{ secrets.AI_REVIEWER_APP_KEY }}
+          permission-pull-requests: write
+      - name: approve the reviewed commit, or list what a person has to decide
+        run: node scripts/ai-review.mjs approve --pull "$PULL" --head "$HEAD"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AI_REVIEW_TOKEN: ${{ steps.app.outputs.token }}
+          AI_REVIEWER: ${{ steps.app.outputs.app-slug }}
+          AI_REVIEW_VERDICT: ${{ needs.review.outputs.verdict }}

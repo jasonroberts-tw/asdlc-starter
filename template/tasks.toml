@@ -205,6 +205,14 @@ each make a change `high`, beside controls that stay `low`; and an override cove
 names. Without it a pull request could call a change low risk after it outgrew what the operator agreed.'''
 run = "node scripts/check-risk-tier.mjs --selftest"
 
+["ai-review:selftest"]
+description = '''
+The AI review of a low-risk story, negative-tested over a stub `gh` and a stub `claude`: each thing that has
+to send a change to a person does, beside a control that AI may review; a verdict that lost a part is an
+error; and an approval names the reviewed commit, or is taken back when the head moved. Without it a change
+that nobody meant to leave unread could be approved.'''
+run = "node scripts/ai-review.mjs --selftest"
+
 ["trace:selftest"]
 description = '''
 The traceability check, negative-tested: a criterion no story cites, one the test plan leaves out,

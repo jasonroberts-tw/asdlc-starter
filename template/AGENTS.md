@@ -66,7 +66,8 @@ covers its stories.
 **Risk tier.** Every change is `low` or `high` risk, so that a pull request says where to look.
 `scripts/check-risk-tier.mjs` suggests a tier by rules while the change is planned, and the operator
 confirms or overrides it, never you. A change whose tier nobody confirmed is `high`. A person approves a
-change of either tier.
+change of either tier, unless `aiReview` (`policy/delivery.json`) is `on`: AI then reviews a small low-risk
+story, as `.github/ai-review.md` says. Never turn it on, and never touch its App, environments or secrets.
 
 **Protected tests.** A functional, integration, contract or end-to-end test, or a fitness function,
 written from a test plan is listed in `protectedTestsFile` (`policy/delivery.json`) by the

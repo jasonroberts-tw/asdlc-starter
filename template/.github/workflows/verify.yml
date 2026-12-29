@@ -1,7 +1,10 @@
 name: verify
 
 on:
+  # The three default types, and `ready_for_review`: AI review (ai-review.yml) starts when this passes, and
+  # leaves a draft alone.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: ['main']
   workflow_dispatch:
@@ -64,6 +67,8 @@ jobs:
         run: mise run protected-tests:selftest
       - name: the risk tier of a change, negative-tested over a scratch repository and a stub tracker
         run: mise run risk-tier:selftest
+      - name: the AI review of a low-risk story, negative-tested over a stub gh and a stub claude
+        run: mise run ai-review:selftest
       - name: the traceability check, negative-tested over a scratch checkout and a stub tracker
         run: mise run trace:selftest
       - name: the CLI integrations and generated-file ownership, negative-tested

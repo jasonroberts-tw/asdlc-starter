@@ -234,6 +234,48 @@ function securityUpdates(root) {
   return [['warn', 'github', probe, state?.enabled === true ? 'GitHub has paused them, as it does when Dependabot\'s pull requests go long untouched' : 'GitHub says they are off, so no pull request repairs the harness\'s lockfile when an advisory lands', fix]]
 }
 
+/**
+ * Whether GitHub is set up for AI to review a low-risk story, as `.github/ai-review.md` says. Asked only
+ * where `aiReview` (`policy/delivery.json`) is `on`. It fails where an environment lets a branch other than
+ * the trunk use its secrets, or one of them is a secret that every branch can read: a session could then push
+ * a branch whose workflow approves its own change, or spends on the model. It fails too where a push leaves an
+ * approval standing, because the pushed code would then merge with nobody having read it. No incident yet; it came with the review, on
+ * 2026-12-28.
+ */
+function aiReview(root) {
+  let on = false
+  try { on = JSON.parse(readFileSync(join(root, 'policy/delivery.json'), 'utf8')).aiReview === 'on' } catch {}
+  const { repo } = on ? githubOrigin(root) : {}
+  if (!repo) return []
+  const probe = `only \`${TRUNK}\` can use what AI review signs in with, and its approval ends with the next push`
+  const fix = '`.github/ai-review.md` says how; until then set `aiReview` to `off` in policy/delivery.json'
+  const api = (endpoint) => sh('gh', ['api', endpoint], { timeout: 15_000 })
+  const list = (r, key) => { try { const found = key ? JSON.parse(r.out)[key] : JSON.parse(r.out); return Array.isArray(found) ? found : null } catch { return null } }
+  const wrong = []
+  const unread = []
+  for (const environment of ['ai-review', 'ai-approval']) {
+    const r = api(`repos/${repo}/environments/${environment}/deployment-branch-policies`)
+    const branches = r.ok ? list(r, 'branch_policies')?.map(({ name, type = 'branch' }) => (type === 'branch' ? name : `the ${type} ${name}`)) ?? null : null
+    if (branches === null) unread.push(`the branches of the environment \`${environment}\``)
+    else if (branches.length !== 1 || branches[0] !== TRUNK) wrong.push(`the environment \`${environment}\` ${branches.length ? `allows ${branches.join(', ')}` : `does not name \`${TRUNK}\` as its one branch`}`)
+  }
+  for (const [endpoint, whose] of [['secrets', 'the repository'], ['organization-secrets', 'the organization']]) {
+    const answer = api(`repos/${repo}/actions/${endpoint}?per_page=100`)
+    // GitHub answers 422 where a person owns the repository, so there is no organization.
+    const secrets = endpoint !== 'secrets' && answer.out.includes('(HTTP 422)') ? [] : list(answer, 'secrets')
+    if (secrets === null) unread.push(`the names of ${whose}'s secrets`)
+    else for (const { name } of secrets) if (['AI_REVIEWER_APP_KEY', 'ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN'].includes(name)) wrong.push(`\`${name}\` is a secret of ${whose}, which every branch's workflow can read`)
+  }
+  const rules = list(api(`repos/${repo}/rules/branches/${TRUNK}`))
+  let classic = null
+  try { classic = JSON.parse(api(`repos/${repo}/branches/${TRUNK}/protection`).out) } catch {}
+  if (rules === null && classic === null) unread.push(`the rules of \`${TRUNK}\``)
+  else if (!rules?.some((rule) => rule.type === 'pull_request' && rule.parameters.dismiss_stale_reviews_on_push) && classic?.required_pull_request_reviews?.dismiss_stale_reviews !== true) wrong.push(`no rule of \`${TRUNK}\` dismisses an approval on a push`)
+  if (wrong.length) return [['fail', 'github', probe, wrong.join(', and '), fix]]
+  if (unread.length) return [['warn', 'github', probe, `could not read ${unread.join(' or ')}`, `run the doctor with a login that administers the repository. ${fix}`]]
+  return [['ok', 'github', probe]]
+}
+
 function trunkRules(root) {
   const check = verifyCheck(root)
   const mode = reviewMode(root)
@@ -364,7 +406,7 @@ export function probes(root = ROOT, { container = false } = {}) {
 
   const trunk = trunkRules(root)
   results.push(...(Array.isArray(trunk[0]) ? trunk : [trunk]))
-  if (!container) results.push(...securityUpdates(root), ...appKey(root), ...blindAgents(root))
+  if (!container) results.push(...securityUpdates(root), ...aiReview(root), ...appKey(root), ...blindAgents(root))
 
   // The product's own probe, bounded, because this runs at every container start. A warning and
   // never a fail, as for another package directory: the product's own gates fail by name.
@@ -418,6 +460,7 @@ async function selftest() {
   after(() => rmSync(temp, { recursive: true, force: true }))
   const realGit = spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim()
   let count = 0
+  const ONLY_MAIN = '{"branch_policies":[{"name":"main"}]}'
   const REVIEW = { type: 'pull_request', parameters: { required_approving_review_count: 1, dismiss_stale_reviews_on_push: true } }
   const CHECK = { type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'gates', integration_id: 15368 }] } }
 
@@ -447,10 +490,11 @@ async function selftest() {
     writeFileSync(join(bin, 'git'), `#!/bin/sh\n[ "$1" = --version ] && [ -n "$STUB_GIT_VERSION" ] && { echo "git version $STUB_GIT_VERSION"; exit 0; }\nexec "${realGit}" "$@"\n`, { mode: 0o755 })
     writeFileSync(join(bin, 'docker'), '#!/bin/sh\n[ "$1" = version ] || exit 64\n[ -n "$STUB_DOCKER_DOWN" ] && { echo "Cannot connect to the Docker daemon" >&2; exit 1; }\necho 29.1.0\n', { mode: 0o755 })
     // `gh api <endpoint>` answers a JSON body on stdout, or anything else on stderr with an exit code.
-    writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncase "$2" in */protection) out=$STUB_GH_PROTECTION ;; */automated-security-fixes) out=$STUB_GH_DEPENDABOT ;; *) out=$STUB_GH_RULES ;; esac\ncase "$out" in [[{]*) printf '%s' "$out" ;; *) printf '%s\\n' "$out" >&2; exit "\${STUB_GH_EXIT:-1}" ;; esac\n`, { mode: 0o755 })
+    writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncase "$2" in */protection) out=$STUB_GH_PROTECTION ;; */automated-security-fixes) out=$STUB_GH_DEPENDABOT ;; */ai-review/deployment-*) out=$STUB_GH_AI_REVIEW ;; */ai-approval/deployment-*) out=$STUB_GH_AI_APPROVAL ;; */actions/secrets*) out=$STUB_GH_SECRETS ;; */actions/organization-secrets*) out=$STUB_GH_ORG_SECRETS ;; *) out=$STUB_GH_RULES ;; esac\ncase "$out" in [[{]*) printf '%s' "$out" ;; *) printf '%s\\n' "$out" >&2; exit "\${STUB_GH_EXIT:-1}" ;; esac\n`, { mode: 0o755 })
     const env = {
       ...process.env, PATH: [bin, dirname(process.execPath), '/usr/bin', '/bin'].join(delimiter), GIT_CONFIG_GLOBAL: join(root, '.gitconfig'), GIT_CONFIG_SYSTEM: '/dev/null', SHELL: join(bin, 'login-shell'),
       STUB_GH_RULES: JSON.stringify([CHECK, REVIEW]), STUB_GH_PROTECTION: 'gh: Branch not protected (HTTP 404)', STUB_GH_DEPENDABOT: '{"enabled":true,"paused":false}',
+      STUB_GH_AI_REVIEW: ONLY_MAIN, STUB_GH_AI_APPROVAL: ONLY_MAIN, STUB_GH_SECRETS: '{"secrets":[]}', STUB_GH_ORG_SECRETS: '{"secrets":[]}',
       // Names a command that leaves a file when it runs: the doctor asks whether one is named, and runs none.
       BLIND_AGENT_CREDENTIAL_COMMAND: `touch "${join(root, 'credential-command-ran')}"`,
     }
@@ -487,6 +531,12 @@ async function selftest() {
     writeFileSync(join(root, 'policy/delivery.json'), JSON.stringify({ reviewMode: value }))
   }
 
+  /** Turn AI review on in the scratch checkout. */
+  const aiOn = ({ root }) => {
+    mkdirSync(join(root, 'policy'), { recursive: true })
+    writeFileSync(join(root, 'policy/delivery.json'), JSON.stringify({ reviewMode: 'approval', aiReview: 'on' }))
+  }
+
   test('control: a set-up machine gets every probe ok and exits 0, on the host and in the container', () => {
     const doctor = fixture()
     for (const args of [[], ['--container']]) {
@@ -521,6 +571,14 @@ async function selftest() {
     const inContainer = fixture(({ env }) => { env.STUB_GH_DEPENDABOT = '{"enabled":false,"paused":false}' })('--container')
     assert.deepEqual(lines(inContainer), [])
     assert.doesNotMatch(inContainer.stdout, /Dependabot/)
+  })
+  test('control: with AI review on and both environments held to the trunk, it gets its ok line, and with it off none', () => {
+    const on = fixture(aiOn)()
+    assert.deepEqual(lines(on), [])
+    const owned = fixture((f) => { aiOn(f); f.env.STUB_GH_ORG_SECRETS = 'gh: Unprocessable Entity (HTTP 422)' })()
+    assert.deepEqual(lines(owned), [])
+    assert.match(on.stdout, /ok +github: only `main` can use what AI review signs in with, and its approval ends with the next push$/m)
+    assert.doesNotMatch(fixture()().stdout, /AI review/)
   })
   test('control: in `solo`, a ruleset that requires the check and no review gets every probe ok', () => {
     const r = fixture(({ root, env }) => { mode(root, 'solo'); env.STUB_GH_RULES = JSON.stringify([CHECK]) })()
@@ -613,6 +671,14 @@ async function selftest() {
     ['a review mode that is neither word', ({ root }) => mode(root, 'team'), /fail github: .* -- `reviewMode` in policy\/delivery\.json is "team"; fix: set it to `approval`/],
     // The placeholder is spelt in two parts, since Deploy fills a whole one wherever it stands, this file included.
     ['a review mode Deploy never filled', ({ root }) => mode(root, '<REPLACE' + '_ME:reviewMode>'), /fail github: .* -- `reviewMode` in policy\/delivery\.json is "<REPLACE_.E:reviewMode>"/],
+    ['an AI review environment another branch can use', (f) => { aiOn(f); f.env.STUB_GH_AI_APPROVAL = '{"branch_policies":[{"name":"main"},{"name":"agent/*"}]}' }, /fail github: only `main` can use what AI review signs in with.* -- the environment `ai-approval` allows main, agent\/\*; fix: /],
+    ['an AI review environment that names no branch', (f) => { aiOn(f); f.env.STUB_GH_AI_REVIEW = '{"branch_policies":[]}' }, /fail github: .* -- the environment `ai-review` does not name `main` as its one branch; fix: /],
+    ["the reviewer App's key as a secret of the repository", (f) => { aiOn(f); f.env.STUB_GH_SECRETS = '{"secrets":[{"name":"AI_REVIEWER_APP_KEY"}]}' }, /fail github: .* -- `AI_REVIEWER_APP_KEY` is a secret of the repository/],
+    ['a tag named as the trunk in an AI review environment', (f) => { aiOn(f); f.env.STUB_GH_AI_REVIEW = '{"branch_policies":[{"name":"main","type":"tag"}]}' }, /fail github: .* -- the environment `ai-review` allows the tag main; fix: /],
+    ['the model credential as a secret of the organization', (f) => { aiOn(f); f.env.STUB_GH_ORG_SECRETS = '{"secrets":[{"name":"ANTHROPIC_API_KEY"}]}' }, /fail github: .* -- `ANTHROPIC_API_KEY` is a secret of the organization/],
+    ['AI review, and a ruleset that keeps an approval after a push', (f) => { aiOn(f); f.env.STUB_GH_RULES = JSON.stringify([CHECK, { type: 'pull_request', parameters: { required_approving_review_count: 1, dismiss_stale_reviews_on_push: false } }]) }, /fail github: .* -- no rule of `main` dismisses an approval on a push/],
+    ['the organization\'s secrets it cannot read', (f) => { aiOn(f); f.env.STUB_GH_ORG_SECRETS = 'gh: Forbidden (HTTP 403)' }, /warn github: .* -- could not read the names of the organization's secrets; fix: /, 0],
+    ['an AI review environment it cannot read', (f) => { aiOn(f); f.env.STUB_GH_AI_REVIEW = 'gh: Not Found (HTTP 404)' }, /warn github: .* -- could not read the branches of the environment `ai-review`; fix: /, 0],
     ['Dependabot security updates off', ({ env }) => { env.STUB_GH_DEPENDABOT = '{"enabled":false,"paused":false}' }, /warn github: Dependabot security updates are on -- GitHub says they are off, .*; fix: `gh api -X PUT repos\/example-owner\/example-repo\/vulnerability-alerts`, then `gh api -X PUT repos\/example-owner\/example-repo\/automated-security-fixes`/, 0],
     ['Dependabot security updates paused', ({ env }) => { env.STUB_GH_DEPENDABOT = '{"enabled":true,"paused":true}' }, /warn github: Dependabot security updates are on -- GitHub has paused them/, 0],
     ['a login that cannot read the Dependabot setting', ({ env }) => { env.STUB_GH_DEPENDABOT = 'gh: Not Found (HTTP 404)' }, /skip github: Dependabot security updates are on -- this login cannot read the setting/, 0],

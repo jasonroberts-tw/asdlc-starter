@@ -109,7 +109,9 @@ Once every check passes, `reviewMode` (`policy/delivery.json`) says who reviews 
 
 - **`approval`**: a person other than its author approves it, at its head commit. The review that
   approved a story's design read no code, so it is not this one. Never approve it from a session,
-  and never merge it before that review.
+  and never merge it before that review. Where `aiReview` is `on`, the reviewer App may approve a small
+  low-risk story in the person's place, and comments when it does not. Send its gaps where a person's go,
+  and never argue with it in the code or a commit message.
 - **`solo`**: no such person exists, so the operator's merge is the review: tell them it is ready.
   Never merge it from a session, `--auto` included.
 
