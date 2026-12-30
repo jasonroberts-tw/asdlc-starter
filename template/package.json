@@ -20,11 +20,11 @@
   "overrides": {
     "glob": "^14.0.6",
     "minimatch": "^11.0.8",
-    "tar": "^8.0.2"
+    "tar": "^8.2.1"
   },
   "//overrides": {
     "glob": "@stryker-mutator/tap-runner 10.0.0 asks for ~13.0.0. Forced past GHSA-3g3m-2fjr-6pw4, GHSA-qxr8-q827-836c.",
     "minimatch": "@stryker-mutator/core 10.0.0 asks for ~10.2.4. Forced past GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4.",
-    "tar": "skills 1.7.2 asks for ^7.5.20."
+    "tar": "skills 1.7.2 asks for ^7.5.20. Forced past GHSA-2h56-6pjq-xv8m, GHSA-4fq2-59rh-c7cw, GHSA-q375-c72j-q2hj."
   }
 }
